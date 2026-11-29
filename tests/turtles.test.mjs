@@ -1,51 +1,22 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TurtleGame,TURTLES,VILLAINS,validCheckpoint} from '../dist/turtles/game.js';
-const advance=(g,t)=>{for(let i=0;i<Math.ceil(t/.02);i++)g.step(.02);};
-const family=()=>{const g=new TurtleGame({random:()=>.4});g.connect('jj',true);g.connect('michelle',true);return g;};
-test('family gets the requested turtles and kids have unlimited automatic respawns',()=>{
-  assert.equal(TURTLES.dad.turtle,'Raphael');assert.equal(TURTLES.jj.turtle,'Leonardo');assert.equal(TURTLES.michelle.turtle,'Donatello');
-  const g=family();g.enemies=[];
-  for(let i=0;i<25;i++)for(const r of ['jj','michelle']){const p=g.players[r];p.invulnerable=0;g.hurt(p,100);assert.equal(p.hp,0);advance(g,1.2);assert.equal(p.hp,100);assert.equal(g.over,false);}
-  g.players.dad.invulnerable=0;g.hurt(g.players.dad,100);assert.equal(g.over,true);
-});
-test('kids step toward the nearest living enemy, then damage it; holding attacks repeats',()=>{
-  for(const role of ['jj','michelle']){
-    const g=family(),p=g.players[role];p.x=300;p.y=350;
-    g.enemies=[{id:900,kind:'foot',x:600,y:350,hp:100,maxHp:100,cooldown:99,hit:0},{id:901,kind:'foot',x:420,y:350,hp:100,maxHp:100,cooldown:99,hit:99}];
-    assert.equal(g.action(role,'attack'),true);assert.equal(p.x,300,'step happens over time');advance(g,.2);assert.ok(p.x>350&&p.x<=374);assert.equal(g.enemies[1].hp,75);assert.equal(g.enemies[0].hp,100);
-    for(let i=0;i<40;i++){g.input(role,{x:0,y:0,attack:true});g.step(.02);}assert.ok(g.enemies[1].hp<75);
-  }
-});
-test('Michelle heals Dad and JJ, revives either, observes cooldown, and cannot be impersonated',()=>{
-  const g=family();g.players.dad.hp=0;g.over=true;g.players.jj.hp=0;g.players.jj.respawn=1;
-  assert.equal(g.action('jj','heal'),false);assert.equal(g.action('dad','heal'),false);
-  assert.equal(g.action('michelle','heal'),true);assert.equal(g.players.dad.hp,55);assert.equal(g.players.jj.hp,55);assert.equal(g.players.jj.respawn,0);assert.equal(g.over,false);
-  assert.equal(g.action('michelle','heal'),false);g.enemies=[];advance(g,6.1);assert.equal(g.action('michelle','heal'),true);assert.equal(g.players.dad.hp,100);
-});
-test('disguises change the whole team appearance without altering identity, health or controls',()=>{
-  const g=family();const before=structuredClone(g.players);
-  assert.equal(g.action('dad','transform'),false);assert.equal(g.action('michelle','transform'),true);assert.ok(VILLAINS.includes(g.disguise));assert.deepEqual(g.players,before);
-  const first=g.disguise;assert.equal(g.action('michelle','transform'),false);g.enemies=[];advance(g,3.1);assert.equal(g.action('michelle','transform'),true);assert.notEqual(g.disguise,first);
-  assert.equal(g.action('michelle','turtles'),true);assert.equal(g.disguise,null);
-});
-test('pauses, disconnected players, invalid input and stale input cannot keep attacking or moving',()=>{
-  const g=family();g.enemies=[];g.input('jj',{x:1,y:1,attack:true});g.paused=true;const before=JSON.stringify(g.snapshot());advance(g,1);assert.equal(JSON.stringify(g.snapshot()),before);assert.equal(g.action('michelle','transform'),false);
-  g.paused=false;g.connect('jj',false);advance(g,.5);assert.equal(g.players.jj.x,275);assert.equal(g.action('jj','attack'),false);
-  assert.equal(g.input('bad',{x:1,y:0}),false);assert.equal(g.input('dad',{x:Infinity,y:0}),false);
-  g.connect('jj',true);g.input('jj',{x:1,y:0});advance(g,1);const x=g.players.jj.x;advance(g,1);assert.equal(g.players.jj.x,x);
-});
-test('fighters stay in the arena, complete all fights and bosses, and win without invalid stage saves',()=>{
-  const g=family();g.enemies=[];g.input('dad',{x:1,y:1});advance(g,.5);assert.ok(g.players.dad.x<=920&&g.players.dad.y<=475);
-  for(let i=0;i<18;i++){
-    if(g.arena===2)assert.ok(g.enemies.some(e=>e.boss));
-    g.enemies=[];g.players.dad.x=870;advance(g,1.6);
-    assert.ok(validCheckpoint(g.checkpoint()));
-  }
-  assert.equal(g.won,true);assert.equal(g.stage,5);assert.equal(g.arena,2);
-});
-test('checkpoint reload restores progress and disguise, starts a safe fight, rejects corrupt saves',()=>{
-  const g=family();g.stage=3;g.arena=2;g.score=1200;g.disguise='krang';const saved=g.checkpoint();
-  const restored=new TurtleGame({checkpoint:saved});assert.equal(restored.stage,3);assert.equal(restored.arena,2);assert.equal(restored.disguise,'krang');assert.equal(restored.score,1200);assert.equal(restored.players.dad.hp,100);assert.ok(restored.enemies.some(e=>e.boss));
-  for(const bad of [null,{}, {...saved,stage:6},{...saved,arena:-1},{...saved,score:NaN},{...saved,disguise:'garbage'}])assert.equal(validCheckpoint(bad),false);
-});
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {NativeEngine,validateState} from '../dist/turtles/native-engine.js';
+import {ROM_SHA256,word,put,stateBlock,findMemory,readWorld,queueCompanionHit,rasterSprite,turtlePalette,turtlePieces} from '../dist/turtles/native-memory.js';
+const start=new Uint8Array(readFileSync(new URL('../dist/turtles/assets/family-start.bin',import.meta.url)));
+const rom=new Uint8Array(readFileSync(new URL('../dist/turtles/turtles-in-time.sfc',import.meta.url)));
+function fixture(){const r=stateBlock(start,'RAM',131072).slice();put(r,0x32,6);put(r,0x70,10);put(r,0x6a,0);put(r,0x1870,0);for(let s=0x8d0;s<0xcc0;s+=0x70)r.fill(0,s,s+0x70);return r;}
+function enemy(r,{x=140,y=180,z=0}={}){const slot=0x8d0;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,x);put(r,slot+12,y);put(r,slot+16,z);put(r,slot+0x4a,16);return readWorld(r).enemies[0];}
+function engine(){const e=new NativeEngine(null,null),r=fixture(),events=[];e.ramPointer=0;e.ready=true;e.gm={Module:{HEAPU8:r},simulateInput:(...args)=>events.push(args),toggleMainLoop:value=>events.push(['loop',value])};e.captureEnemies=()=>{};e.world=readWorld(r);e.connect('jj',true);e.connect('michelle',true);return {e,r,events};}
+test('supplied original ROM and clean family start select Raphael and Leonardo',()=>{assert.equal(createHash('sha256').update(rom).digest('hex'),ROM_SHA256);assert.equal(validateState(start),true);const w=readWorld(stateBlock(start,'RAM',131072));assert.deepEqual([w.dad.type,w.jj.type,w.level],[8,2,0]);assert.ok(w.active);assert.deepEqual([...rom.slice(0x1205,0x1209)],[0xb4,0,0x10,0xf8]);});
+test('invalid, truncated and foreign native saves are rejected',()=>{assert.throws(()=>validateState(new Uint8Array(200)));assert.throws(()=>validateState(new Uint8Array(2_000_001)));const wrong=start.slice();put(stateBlock(wrong,'RAM',131072),0x414,2);assert.throws(()=>validateState(wrong));});
+test('memory attachment excludes snapshot copies and reports ambiguous live regions',()=>{const data=new Uint8Array(512);for(let i=300;i<400;i++)data[i]=i&255;const heap=new Uint8Array(3000);heap.set(data,100);heap.set(data,1000);assert.deepEqual(findMemory(heap,data,1000,512),[100]);assert.deepEqual(findMemory(heap,data),[100,1000]);assert.throws(()=>findMemory(heap,new Uint8Array(512)));});
+test('companion hit queues native damage without editing HP; refuses stale, airborne and blocked targets',()=>{const r=fixture(),target=enemy(r),source={x:110,y:180,z:0,face:1};assert.equal(queueCompanionHit(r,target,source),true);assert.equal(word(r,target.slot+0x4a),16);assert.equal(word(r,target.slot+0x56),4);assert.equal(word(r,target.slot+0x58),0x6a0);assert.equal(queueCompanionHit(r,target,source),false);put(r,target.slot+0x46,0);assert.equal(queueCompanionHit(r,{...target,type:358},source),false);assert.equal(queueCompanionHit(r,target,{...source,x:0}),false);put(r,target.slot+16,-40);assert.equal(queueCompanionHit(r,target,source),false);assert.equal(queueCompanionHit(r,target,{...source,z:-35}),true);});
+test('native pause, scripted scenes and menus reject family hits',()=>{for(const [address,value]of [[0x6a,1],[0x1870,1],[0x32,2],[0x70,3]]){const r=fixture(),target=enemy(r);put(r,address,value);assert.equal(queueCompanionHit(r,target,{x:140,y:180}),false);}const r=fixture();put(r,0x70,24);assert.equal(readWorld(r).active,true);});
+test('JJ assisted attack sends a step first and then the original attack button',()=>{const {e,r,events}=engine();put(r,0x478,80);put(r,0x47c,180);enemy(r,{x:140});e.world=readWorld(r);assert.equal(e.action('jj','attack'),true);e.step(.05);assert.ok(events.some(v=>v[0]===1&&v[1]===7&&v[2]===1));assert.ok(!events.some(v=>v[0]===1&&v[1]===1&&v[2]===1));for(let i=0;i<3;i++)e.step(.05);assert.ok(events.some(v=>v[0]===1&&v[1]===1&&v[2]===1));e.pause(true);assert.equal(e.action('jj','attack'),false);assert.equal(e.keys[1].size,0);});
+test('infinite spare lives leave native HP and invulnerability untouched',()=>{const {e,r}=engine();put(r,0x1ae0,0);put(r,0x4ba,12);put(r,0x4de,7);e.step(.05);assert.equal(word(r,0x1ae0),9);assert.equal(word(r,0x4ba),12);assert.equal(word(r,0x4de),7);});
+test('Michelle heals living teammates within native caps; cooldown and role permissions apply',()=>{const {e,r}=engine();put(r,0x44a,12);put(r,0x4ba,75);assert.equal(e.action('jj','heal'),false);assert.equal(e.action('michelle','heal'),true);assert.equal(word(r,0x44a),44);assert.equal(word(r,0x4ba),80);assert.equal(e.action('michelle','heal'),false);e.healCooldown=0;put(r,0x44a,0);assert.equal(e.action('michelle','heal'),true);assert.equal(word(r,0x44a),0);});
+test('Michelle steps toward enemies, queues native staff hits and respawns without a life counter',()=>{const {e,r}=engine();enemy(r,{x:150,y:180});e.world=readWorld(r);Object.assign(e.michelle,{x:110,y:180,hp:64,invulnerable:2});e.action('michelle','attack');for(let i=0;i<4;i++)e.step(.05);assert.ok(e.michelle.x>110);assert.equal(word(r,0x916),1);Object.assign(e.michelle,{hp:0,respawn:.1});e.step(.05);e.step(.05);assert.equal(e.michelle.hp,64);assert.equal(e.michelle.respawn,0);});
+test('party disguise is shared and restricted to Michelle; restoring saves clears transient combat',async()=>{const {e}=engine();e.forms={352:{name:'Foot Soldier'},358:{name:'Red Foot Soldier'}};assert.equal(e.action('dad','transform'),false);assert.equal(e.action('michelle','transform'),true);assert.ok(e.disguise);assert.equal(e.action('michelle','transform'),false);Object.assign(e.michelle,{respawn:1,attack:.2,jump:.4});await e.restoreFamily({disguise:'352',michelle:{x:150,y:180,hp:32}});assert.equal(e.disguise,'352');assert.deepEqual([e.michelle.x,e.michelle.hp,e.michelle.attack,e.michelle.jump,e.michelle.respawn],[150,32,0,0,0]);e.action('michelle','turtles');assert.equal(e.disguise,null);});
+test('native sprite decoder retains exact palette pixels and horizontal flips',()=>{const r=fixture(),vram=new Uint8Array(65536);r[0x1e7e]=0;vram[0]=128;const palette=Array.from({length:16},()=>[0,0,0,0]);palette[1]=[255,30,40,255];let sprite=rasterSprite(r,vram,[{x:0,y:0,tile:0,size:8,prop:0}],palette);assert.deepEqual([...sprite.data.slice((96*128+64)*4,(96*128+64)*4+4)],palette[1]);sprite=rasterSprite(r,vram,[{x:0,y:0,tile:0,size:8,prop:64}],palette);assert.equal(sprite.data[(96*128+71)*4+3],255);assert.equal(sprite.data[(96*128+64)*4+3],0);assert.equal(turtlePalette(rom,6).length,16);assert.ok(turtlePieces(r,rom,0x400).length>0);});

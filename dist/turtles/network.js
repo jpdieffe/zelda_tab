@@ -1,4 +1,4 @@
-﻿const PREFIX='turtles-family-v1-';
+const PREFIX='turtles-original-family-v1-';
 const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ';
 const GUESTS=new Set(['jj','michelle']);
 export function roomCode(excluded=new Set()){
@@ -12,7 +12,7 @@ export class Connection {
   constructor({role,code,onStatus,onData,onStream,onConnected,onDisconnected,onCode}){
     Object.assign(this,{role,code,onStatus,onData,onStream,onConnected,onDisconnected,onCode});
     this.triedCodes=new Set();
-    this.closed=false;this.connection=null;this.call=null;this.stream=null;this.lastSeen=Date.now();this.guests=new Map();
+    this.closed=false;this.connection=null;this.call=null;this.stream=null;this.lastSeen=Date.now();this.guests=new Map();this.calls=new Map();
   }
   has(role){return Boolean(this.guests.get(role)?.connection.open);}
   hostStatus(){
@@ -27,7 +27,7 @@ export class Connection {
     this.peer.on('open',()=>{if(this.closed||this.peer!==peer)return;if(this.role==='dad'){this.onCode?.(this.code);this.hostStatus();}else{this.onStatus('Connecting to Dad...');this.connect();}});
     this.peer.on('connection',c=>{if(this.role==='dad')this.bindHost(c);else c.close();});
     this.peer.on('call',call=>{
-      if(this.role!=='jj'||call.peer!==PREFIX+this.code){call.close();return;}
+      if(!GUESTS.has(this.role)||call.peer!==PREFIX+this.code){call.close();return;}
       this.call?.close();this.call=call;call.on('stream',s=>this.onStream?.(s));call.on('error',()=>this.onStatus('Video interrupted. Reconnecting...'));call.answer();
     });
     this.peer.on('disconnected',()=>{if(!this.closed&&this.peer===peer)setTimeout(()=>{if(!this.closed&&this.peer===peer&&!peer.destroyed)peer.reconnect();},1800);});
@@ -68,7 +68,7 @@ export class Connection {
     if(role==='jj')this.connection=connection;
     const current=()=>this.guests.get(role)===guest&&!this.closed;
     guest.timeout=setTimeout(()=>{if(current()&&!connection.open){this.guests.delete(role);connection.close();this.hostStatus();}},15000);
-    connection.on('open',()=>{if(!current())return;clearTimeout(guest.timeout);guest.lastSeen=Date.now();this.hostStatus();this.onConnected?.(role);if(role==='jj')this.sendVideo();});
+    connection.on('open',()=>{if(!current())return;clearTimeout(guest.timeout);guest.lastSeen=Date.now();this.hostStatus();this.onConnected?.(role);this.sendVideo(role);});
     connection.on('data',data=>{
       if(!current()||!data||typeof data!=='object')return;guest.lastSeen=Date.now();
       if(data.type==='ping'){this.send({type:'pong'},role);return;}if(data.type==='pong')return;
@@ -77,7 +77,7 @@ export class Connection {
     connection.on('close',()=>{
       if(!current())return;clearTimeout(guest.timeout);this.guests.delete(role);
       if(role==='jj'){this.connection=null;this.call?.close();this.call=null;}
-      this.hostStatus();this.onDisconnected?.(role);
+      this.calls.get(role)?.close();this.calls.delete(role);this.hostStatus();this.onDisconnected?.(role);
     });
     connection.on('error',()=>{if(current())connection.close();});
   }
@@ -98,11 +98,15 @@ export class Connection {
     connection.on('error',()=>{if(current()){this.connecting=false;this.onStatus('Connection interrupted. Retrying...',true);}});
   }
   setStream(stream){this.stream=stream;this.sendVideo();}
-  sendVideo(){
-    if(this.role!=='dad'||!this.stream||!this.has('jj'))return;
-    this.call?.close();this.call=this.peer.call(this.guests.get('jj').connection.peer,this.stream);
-    this.call?.on('error',()=>this.onStatus('Video interrupted. Tap Reconnect tablet.',true));
+  sendVideo(role){
+    if(this.role!=='dad'||!this.stream)return;
+    for(const target of role?[role]:['jj','michelle']){
+      if(!this.has(target))continue;this.calls.get(target)?.close();
+      const call=this.peer.call(this.guests.get(target).connection.peer,this.stream);this.calls.set(target,call);
+      call?.on('error',()=>this.onStatus('Video interrupted. Rejoin the game.'));
+    }
   }
+
   send(data,role){
     const connections=this.role==='dad'?(role?[this.guests.get(role)?.connection]:[...this.guests.values()].map(g=>g.connection)):[this.connection];
     for(const c of connections)if(c?.open){try{c.send(data);}catch{}}
@@ -110,7 +114,7 @@ export class Connection {
   close(){
     this.closed=true;clearInterval(this.timer);clearTimeout(this.startTimeout);clearTimeout(this.connectTimeout);
     for(const g of this.guests.values()){clearTimeout(g.timeout);g.connection.close();}this.guests.clear();
-    this.call?.close();this.connection?.close();this.peer?.destroy();
+    for(const call of this.calls.values())call?.close();this.calls.clear();this.call?.close();this.connection?.close();this.peer?.destroy();
   }
 }
 

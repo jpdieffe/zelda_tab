@@ -1,0 +1,5 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body,#emulator{margin:0;width:100%;height:100%;background:#000}canvas{image-rendering:pixelated}</style></head><body><div id="emulator"></div><script>
+const get=HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext=function(type,options){return get.call(this,type,type.startsWith('webgl')?{...options,preserveDrawingBuffer:true}:options);};
+Object.assign(window,{EJS_player:'#emulator',EJS_core:'snes9x',EJS_gameUrl:'./turtles-in-time.sfc',EJS_gameName:'Turtles-in-Time-USA-Family',EJS_pathtodata:'https://cdn.emulatorjs.org/4.2.3/data/',EJS_startOnLoaded:true,EJS_threads:false,EJS_disableDatabases:true,EJS_noAutoFocus:true,EJS_VirtualGamepadSettings:[],EJS_volume:.6,EJS_defaultOptions:{shader:'disabled',vsync:'enabled'},EJS_Buttons:{fullscreen:false,gamepad:false,settings:false},EJS_onGameStart:()=>{window.nativeReady=true;parent.postMessage({type:'turtles-native-ready'},location.origin);}});
+</script><script src="https://cdn.emulatorjs.org/4.2.3/data/loader.js"></script></body></html>

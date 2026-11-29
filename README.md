@@ -6,15 +6,19 @@ A three-player companion for **The Legend of Zelda: A Link to the Past (USA)**. 
 
 Hosted on GitHub Pages. No ChatGPT account or login is required.
 
-## Ninja Turtles family game
+## Original Turtles in Time, family edition
 
-**Play Teenage Mutant Ninja Turtles** on the home screen opens `turtles/`. This is a new canvas arcade game with six locations and eighteen fights, including bosses; it does not run the Turtles in Time ROM. Dad hosts as Raphael (red), JJ joins as Leonardo (blue), and Michelle joins as Donatello (purple), using the same two-letter-code flow. Each device shows the shared game. Pairing and saves are separate from Zelda and Mario.
+**Play Turtles in Time** on the home screen opens `turtles/`, running the supplied original USA SNES game through EmulatorJS/SNES9x. Dad hosts as Raphael (red) and JJ joins as Leonardo (blue), the game's two native players. Michelle joins as Donatello (purple), a companion drawn from original sprites whose staff hits enter the original enemy collision/damage routines. The original backgrounds, levels, enemies, music, camera and progression run in the emulator. This is a family companion adaptation, not a three-player ROM patch.
 
-Everyone moves with held arrow buttons; Dad can also use WASD/arrows and Space. Hold Attack to keep swinging. The kids first step toward the nearest living enemy, then strike. JJ and Michelle automatically respawn with full health, without a life limit. Michelle's Heal Team restores 55 health to Dad and JJ, can revive Dad, and recharges in six active seconds. Disguise Team gives everyone the same random enemy appearance from six villains, without changing their abilities or player identities; Turtle forms switches back. Disguises have a three-second recharge.
+All three devices see the same composited video. Everyone moves with arrow buttons and has Attack and Jump. Dad can use WASD/arrows, Space to attack and J to jump. JJ's Attack briefly moves toward the closest enemy before sending the native attack input; Michelle lunges then swings her staff. JJ's native spare lives replenish without freezing his health; Michelle respawns indefinitely. Dad keeps the original lives and continues.
 
-Clear a fight, then move Dad right to continue. Dad can pause or retry when defeated. Progress saves automatically at each fight transition and with Save fight, leaving, or backgrounding Dad's device. Continuing restarts that fight at full health. The previous checkpoint is backed up locally. All three devices need internet for initial pairing and a network that permits direct WebRTC connections. Backgrounding Dad pauses play; tap Resume when ready.
+Michelle's Heal Team restores up to 32 native health points to living Dad and JJ (five-second recharge). Disguise gives all three a random original enemy appearance (three-second recharge). Foot Soldier variants are available immediately; additional appearances are captured from enemies encountered during play and retained in the save. Turtle forms restores their normal appearance. Powers and controls remain the same while disguised.
 
-Source lives in `dist/turtles/`. `node --test tests/turtles.test.mjs` checks the combat rules; `node scripts/turtles-browser.mjs` exercises three real Chrome/PeerJS clients, abilities, layouts, reconnection and saves. Set `TURTLES_TEST_URL` to the site root to run the browser check against a deployment.
+Dad's device stores an exact native save plus companion data in a separate Turtles IndexedDB, preserving the previous save as a backup. Saving is allowed during active play with Dad alive; it runs every 30 seconds and on Save, Leave or backgrounding. Load save restores it; Start / Continue sends the original Start input. Backgrounding Dad pauses the game; tap Resume to continue. Zelda, Mario and the earlier custom game's saves are separate.
+
+Source lives in `dist/turtles/`. The original ROM is verified with SHA-256 before attaching the family layer. Only the in-memory player drawing routine is suppressed, so exact native player sprites or disguises can be composited consistently; the supplied ROM file is unchanged. `assets/family-start.bin` is a fresh level-one state with Raphael and Leonardo selected, not a user save. Pairing uses PeerJS and requires internet and WebRTC connectivity; the emulator initially downloads from the existing EmulatorJS CDN.
+
+`node --test tests/turtles.test.mjs` checks memory guards, native collision requests, controls, lives, state validation and sprite decoding. `node scripts/turtles-original-browser.mjs` checks the original game with three real Chrome/PeerJS clients, native attacks, abilities, layouts and save reloads. Set `TURTLES_TEST_URL` to the site root to check a deployment.
 
 ## Switch to Mario
 

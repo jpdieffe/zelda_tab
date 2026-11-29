@@ -3,6 +3,7 @@ test-results/
 *.zip
 *.sfc
 !dist/assets/alttp-usa.sfc
+!dist/turtles/turtles-in-time.sfc
 *.smc
 *.srm
 *.state
