@@ -6,6 +6,16 @@ A three-player companion for **The Legend of Zelda: A Link to the Past (USA)**. 
 
 Hosted on GitHub Pages. No ChatGPT account or login is required.
 
+## Ninja Turtles family game
+
+**Play Teenage Mutant Ninja Turtles** on the home screen opens `turtles/`. This is a new canvas arcade game with six locations and eighteen fights, including bosses; it does not run the Turtles in Time ROM. Dad hosts as Raphael (red), JJ joins as Leonardo (blue), and Michelle joins as Donatello (purple), using the same two-letter-code flow. Each device shows the shared game. Pairing and saves are separate from Zelda and Mario.
+
+Everyone moves with held arrow buttons; Dad can also use WASD/arrows and Space. Hold Attack to keep swinging. The kids first step toward the nearest living enemy, then strike. JJ and Michelle automatically respawn with full health, without a life limit. Michelle's Heal Team restores 55 health to Dad and JJ, can revive Dad, and recharges in six active seconds. Disguise Team gives everyone the same random enemy appearance from six villains, without changing their abilities or player identities; Turtle forms switches back. Disguises have a three-second recharge.
+
+Clear a fight, then move Dad right to continue. Dad can pause or retry when defeated. Progress saves automatically at each fight transition and with Save fight, leaving, or backgrounding Dad's device. Continuing restarts that fight at full health. The previous checkpoint is backed up locally. All three devices need internet for initial pairing and a network that permits direct WebRTC connections. Backgrounding Dad pauses play; tap Resume when ready.
+
+Source lives in `dist/turtles/`. `node --test tests/turtles.test.mjs` checks the combat rules; `node scripts/turtles-browser.mjs` exercises three real Chrome/PeerJS clients, abilities, layouts, reconnection and saves. Set `TURTLES_TEST_URL` to the site root to run the browser check against a deployment.
+
 ## Switch to Mario
 
 Mario's **Jet** button starts a six-question challenge: three letters for JJ, then three alternating math/word questions for Michelle. Retries count toward completion. The earned jet is invincible for the rest of the level, persists through rooms and saves, and ends at the goal/map. Dad flies with his joystick. Both kids aim continuous lasers with their joysticks and hold **Missiles** to shoot homing missiles: blue for JJ, pink for Michelle. JJ's joystick returns during jet mode, and ordinary controls return afterward.
