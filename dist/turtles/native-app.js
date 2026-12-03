@@ -3,9 +3,12 @@ import {ArrowPad} from '../arrow-pad.js?v=20261124-1';
 import {NativeEngine,validateState} from './native-engine.js?v=rampage-2';
 import {QuestionView,stopQuestionAudio} from '../question-view.js?v=20261124-1';
 import {getSave,storeSave} from './native-storage.js?v=original-1';
+import {latestRelease,updateURL} from './updates.js';
 const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Leonardo',michelle:'Michelle · Donatello'};
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
-let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false;
+let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
+const releaseId=document.documentElement.dataset.release;
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Stomps + Reset · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
 function status(value){$('status').textContent=value;$('join-status').textContent=value;}
@@ -24,9 +27,9 @@ function connect(code){
   onStream:stream=>{$('remote-video').srcObject=stream;$('remote-video').play().catch(()=>{});},
   onData:(data,role)=>{
    if(session.role==='dad'){
-    if(data.type==='input'&&!resetting)session.engine?.input(role,data);
-    if(data.type==='action'&&!resetting&&['attack','jump','power'].includes(data.action))session.engine?.action(role,data.action);
-    if(data.type==='question'&&!resetting&&['answer','next'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
+    if(data.type==='input'&&!resetting&&!updating)session.engine?.input(role,data);
+    if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power'].includes(data.action))session.engine?.action(role,data.action);
+    if(data.type==='question'&&!resetting&&!updating&&['answer','next'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
     if(data.type==='audio'&&role==='jj')phoneAudio(!data.enabled);
    }else if(data.type==='state'){session.state=data.state;session.lastState=performance.now();}
   }});
@@ -35,7 +38,7 @@ function connect(code){
 async function host(){
  const token=++loading;show('game');status('Opening original Turtles in Time…');await awake();connect(roomCode());
  let saved=null;try{saved=await getSave();if(saved)validateState(saved.state);}catch(error){status('Save kept safe. Trying the previous backup…');saved=await getSave('previous').catch(()=>null);if(saved)try{validateState(saved.state);}catch{saved=null;}}
- const frame=$('native-frame');frame.src='./native.html?v=original-1';const deadline=performance.now()+90000;
+ const frame=$('native-frame');frame.src=new URL('./native.html',import.meta.url).href;const deadline=performance.now()+90000;
  while(!frame.contentWindow?.nativeReady){if(token!==loading)return;if(performance.now()>deadline)throw Error('The original game is taking too long to load. Reload to retry.');await new Promise(r=>setTimeout(r,100));}
  if(token!==loading)return;const engine=session.engine=new NativeEngine(frame,$('screen'));await engine.start(saved);if(token!==loading){engine.stop();return;}
  for(const role of ['jj','michelle'])engine.connect(role,session.connection.has(role));
@@ -48,13 +51,13 @@ for(const button of document.querySelectorAll('button[data-role]'))button.onclic
 $('join-form').onsubmit=e=>{e.preventDefault();const code=normalizeCode($('code').value);if(!validCode(code)){status('Enter Dad’s two-letter code.');return;}$('room').textContent='CODE '+code;try{connect(code);}catch(error){status(error.message);}};
 $('back').onclick=()=>{session.connection?.close();session.role=null;show('home');};
 function sendInput(){
- if(!session.role||resetting)return;let x=vector.x+(keyboard.has('ArrowRight')||keyboard.has('d')?1:0)-(keyboard.has('ArrowLeft')||keyboard.has('a')?1:0),y=vector.y+(keyboard.has('ArrowDown')||keyboard.has('s')?1:0)-(keyboard.has('ArrowUp')||keyboard.has('w')?1:0);const d=Math.max(1,Math.hypot(x,y));const data={type:'input',x:x/d,y:y/d,attack:attackHeld||keyboard.has(' ')};
+ if(!session.role||resetting||updating)return;let x=vector.x+(keyboard.has('ArrowRight')||keyboard.has('d')?1:0)-(keyboard.has('ArrowLeft')||keyboard.has('a')?1:0),y=vector.y+(keyboard.has('ArrowDown')||keyboard.has('s')?1:0)-(keyboard.has('ArrowUp')||keyboard.has('w')?1:0);const d=Math.max(1,Math.hypot(x,y));const data={type:'input',x:x/d,y:y/d,attack:attackHeld||keyboard.has(' ')};
  if(session.state?.question){data.x=data.y=0;data.attack=false;}
  if(session.role==='dad')session.engine?.input('dad',data);else if(session.connected)session.connection?.send(data);
 }
 const pad=new ArrowPad($('arrows'),v=>{vector=v;sendInput();});
 function release(){keyboard.clear();attackHeld=false;pad.reset();sendInput();$('attack').classList.remove('pressed');}
-function action(type){if(session.role==='dad')session.engine?.action('dad',type);else if(session.connected)session.connection.send({type:'action',action:type});}
+function action(type){if(updating)return;if(session.role==='dad')session.engine?.action('dad',type);else if(session.connected)session.connection.send({type:'action',action:type});}
 $('attack').onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();$('attack').setPointerCapture(e.pointerId);attackHeld=true;$('attack').classList.add('pressed');action('attack');sendInput();};
 for(const name of ['pointerup','pointercancel','lostpointercapture'])$('attack').addEventListener(name,()=>{attackHeld=false;$('attack').classList.remove('pressed');sendInput();});
 $('attack').onclick=e=>{if(e.detail===0)action('attack');};
@@ -71,8 +74,31 @@ $('quiz-listen').onclick=speak;
 $('questions').onclick=()=>{release();session.engine?.startQuestions();broadcast();};
 $('cancel-questions').onclick=()=>{session.engine?.cancelQuestions();broadcast();};
 $('pause').onclick=()=>{if(!session.engine?.ready)return;release();session.engine.pause(!session.engine.paused);broadcast();};$('retry').onclick=()=>action('start');
-async function save(notify=false){if(!session.engine?.ready||saving||resetting)return false;saving=true;try{await storeSave(session.engine.save());if(notify)session.engine.say('Original adventure saved on Dad’s device.');return true;}catch(error){if(notify)session.engine.say(error.message,5);return false;}finally{saving=false;}}
+async function save(notify=false){if(!session.engine?.ready||saving||resetting||updating)return false;saving=true;try{await storeSave(session.engine.save());if(notify)session.engine.say('Original adventure saved on Dad’s device.');return true;}catch(error){if(notify)session.engine.say(error.message,5);return false;}finally{saving=false;}}
 $('save').onclick=()=>save(true);
+async function updateGame(){
+ if(updating||resetting||saving)return;
+ release();updating=true;const engine=session.engine,wasPaused=engine?.paused;
+ engine?.ready&&engine.pause(true);ui();
+ try{
+  const latest=await latestRelease();
+  // As in Mario, never close the running adventure if its save cannot be written.
+  if(engine?.ready)await storeSave(engine.save());
+  location.replace(updateURL(latest.id));
+ }catch(error){
+  updating=false;if(engine?.ready)engine.pause(wasPaused);
+  const message='Update cancelled. '+error.message;
+  $('update-status').textContent=message;status(message);engine?.say(message,6);ui();
+ }
+}
+for(const button of document.querySelectorAll('[data-update-game]'))button.onclick=updateGame;
+async function checkForUpdate(){
+ try{const latest=await latestRelease();for(const button of document.querySelectorAll('[data-update-game]')){
+  button.dataset.available=String(latest.id!==releaseId);button.textContent=latest.id!==releaseId?'Update available':'Update game';
+ }}catch{/* Keep the manual update button available if the check is temporarily offline. */}
+}
+setInterval(checkForUpdate,60000);
+window.addEventListener('pageshow',event=>{if(event.persisted)checkForUpdate();});
 $('reset-game').onclick=async()=>{
  const engine=session.engine;if(session.role!=='dad'||!engine?.ready||resetting||saving)return;
  if(!window.confirm('Start a new game from level 1? This replaces the current Turtles save.'))return;
@@ -114,7 +140,8 @@ function ui(){
  if(!session.role||$('game').hidden){quiz.render(null);stopQuestionAudio();}
  $('reset-game').disabled=!s?.ready||resetting||saving;
  $('reset-game').textContent=resetting?'Resetting?':'Reset Game';
- if(resetting)for(const id of ['pause','save','questions','again','retry','leave','attack','jump','power-attack'])$(id).disabled=true;
+ for(const button of document.querySelectorAll('[data-update-game]')){button.disabled=updating||resetting||saving;if(updating)button.textContent='Updating...';}
+ if(resetting||updating)for(const id of ['pause','save','questions','again','retry','reset-game','leave','attack','jump','power-attack'])$(id).disabled=true;
  else $('leave').disabled=false;
  if(host&&s?.ready)$('connection-message').hidden=true;
  if(!host){$('connection-message').hidden=online&&s?.ready;$('connection-message').textContent=online?'Dad is opening the original game…':'Waiting for Dad. Keep his game open; reconnecting…';}

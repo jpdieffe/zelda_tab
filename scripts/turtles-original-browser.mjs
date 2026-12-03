@@ -87,5 +87,13 @@ try{
  const savedLevel=await dad.evaluate(async()=>{const {getSave}=await import('./native-storage.js?v=original-1');return (await getSave()).level;});assert.equal(savedLevel,0);
  console.log('PASS Dad-only reset, cancel, fresh save and retained player connections');
  await dad.reload();await dad.locator('button[data-role=dad]').click();await dad.waitForFunction(()=>window.__turtles.engine?.ready,null,{timeout:100000});assert.match(await dad.locator('#status').textContent(),/restored|Waiting|connected/);
- console.log('PASS pause, responsive controls, native save and reload');assert.deepEqual(errors,[]);
+ console.log('PASS pause, responsive controls, native save and reload');
+ const beforeUpdate=dad.url();await dad.evaluate(()=>{const e=window.__turtles.engine;window.originalSave=e.save;e.save=()=>{throw Error('Save unavailable for test.');};});
+ await dad.locator('#update-game').tap();await dad.waitForFunction(()=>document.getElementById('update-status').textContent.includes('Update cancelled'));
+ assert.equal(dad.url(),beforeUpdate);assert.equal(await dad.evaluate(()=>window.__turtles.engine.paused),false);
+ await dad.evaluate(()=>{const e=window.__turtles.engine;e.save=window.originalSave;e.ram[0x1aa0]=4;e.ram[0x1aa1]=0;});
+ await dad.locator('#update-game').tap();await dad.waitForURL(url=>url.pathname.includes('/releases/')&&url.searchParams.has('update'));await dad.waitForFunction(()=>window.__turtles);
+ const savedLives=await dad.evaluate(async()=>{const {getSave}=await import(new URL('native-storage.js?v=original-1',document.baseURI));const {stateBlock,word}=await import(new URL('native-memory.js?v=rampage-1',document.baseURI));return word(stateBlock((await getSave()).state,'RAM',131072),0x1aa0);});assert.equal(savedLives,4);
+ await dad.locator('button[data-role=dad]').click();await dad.waitForFunction(()=>window.__turtles.engine?.ready,null,{timeout:100000});assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]),4);
+ console.log('PASS Update game saves before refresh, restores progress and cancels on save failure');assert.deepEqual(errors,[]);
 }catch(error){for(const page of browser.contexts().flatMap(c=>c.pages())){const state=await page.evaluate(()=>{const e=window.__turtles?.engine;return e?{active:e.world?.active,powers:e.powers,jj:e.world?.jj,michelle:e.michelle,enemies:e.world?.enemies,effects:e.effects,targets:window.powerTargets}:null;}).catch(()=>null);if(state)console.log('Failure state',JSON.stringify(state));}console.error(error);throw error;}finally{await browser.close();server?.close();}
