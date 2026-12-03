@@ -16,7 +16,71 @@ test('companion hit queues native damage without editing HP; refuses stale, airb
 test('native pause, scripted scenes and menus reject family hits',()=>{for(const [address,value]of [[0x6a,1],[0x1870,1],[0x32,2],[0x70,3]]){const r=fixture(),target=enemy(r);put(r,address,value);assert.equal(queueCompanionHit(r,target,{x:140,y:180}),false);}const r=fixture();put(r,0x70,24);assert.equal(readWorld(r).active,true);});
 test('JJ assisted attack sends a step first and then the original attack button',()=>{const {e,r,events}=engine();put(r,0x478,80);put(r,0x47c,180);enemy(r,{x:140});e.world=readWorld(r);assert.equal(e.action('jj','attack'),true);e.step(.05);assert.ok(events.some(v=>v[0]===1&&v[1]===7&&v[2]===1));assert.ok(!events.some(v=>v[0]===1&&v[1]===1&&v[2]===1));for(let i=0;i<3;i++)e.step(.05);assert.ok(events.some(v=>v[0]===1&&v[1]===1&&v[2]===1));e.pause(true);assert.equal(e.action('jj','attack'),false);assert.equal(e.keys[1].size,0);});
 test('infinite spare lives leave native HP and invulnerability untouched',()=>{const {e,r}=engine();put(r,0x1ae0,0);put(r,0x4ba,12);put(r,0x4de,7);e.step(.05);assert.equal(word(r,0x1ae0),9);assert.equal(word(r,0x4ba),12);assert.equal(word(r,0x4de),7);});
-test('Michelle heals living teammates within native caps; cooldown and role permissions apply',()=>{const {e,r}=engine();put(r,0x44a,12);put(r,0x4ba,75);assert.equal(e.action('jj','heal'),false);assert.equal(e.action('michelle','heal'),true);assert.equal(word(r,0x44a),44);assert.equal(word(r,0x4ba),80);assert.equal(e.action('michelle','heal'),false);e.healCooldown=0;put(r,0x44a,0);assert.equal(e.action('michelle','heal'),true);assert.equal(word(r,0x44a),0);});
+test('Michelle natural-form powers are disabled on the host, including stale clients',()=>{const {e,r}=engine();put(r,0x44a,12);put(r,0x4ba,20);for(const role of ['dad','jj','michelle'])for(const action of ['heal','transform','turtles','power'])assert.equal(e.action(role,action),false);assert.equal(word(r,0x44a),12);assert.equal(word(r,0x4ba),20);assert.equal(e.disguise,null);});
 test('Michelle steps toward enemies, queues native staff hits and respawns without a life counter',()=>{const {e,r}=engine();enemy(r,{x:150,y:180});e.world=readWorld(r);Object.assign(e.michelle,{x:110,y:180,hp:64,invulnerable:2});e.action('michelle','attack');for(let i=0;i<4;i++)e.step(.05);assert.ok(e.michelle.x>110);assert.equal(word(r,0x916),1);Object.assign(e.michelle,{hp:0,respawn:.1});e.step(.05);e.step(.05);assert.equal(e.michelle.hp,64);assert.equal(e.michelle.respawn,0);});
-test('party disguise is shared and restricted to Michelle; restoring saves clears transient combat',async()=>{const {e}=engine();e.forms={352:{name:'Foot Soldier'},358:{name:'Red Foot Soldier'}};assert.equal(e.action('dad','transform'),false);assert.equal(e.action('michelle','transform'),true);assert.ok(e.disguise);assert.equal(e.action('michelle','transform'),false);Object.assign(e.michelle,{respawn:1,attack:.2,jump:.4});await e.restoreFamily({disguise:'352',michelle:{x:150,y:180,hp:32}});assert.equal(e.disguise,'352');assert.deepEqual([e.michelle.x,e.michelle.hp,e.michelle.attack,e.michelle.jump,e.michelle.respawn],[150,32,0,0,0]);e.action('michelle','turtles');assert.equal(e.disguise,null);});
+test('restoring old saves clears disguises, powers, questions and transient combat',async()=>{const {e}=engine();e.forms={352:{name:'Foot Soldier'}};e.powers.jj=30;e.startQuestions();Object.assign(e.michelle,{respawn:1,attack:.2,jump:.4});await e.restoreFamily({disguise:'352',michelle:{x:150,y:180,hp:32}});assert.equal(e.disguise,null);assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.questions.round,null);assert.deepEqual([e.michelle.x,e.michelle.hp,e.michelle.attack,e.michelle.jump,e.michelle.respawn],[150,32,0,0,0]);});
 test('native sprite decoder retains exact palette pixels and horizontal flips',()=>{const r=fixture(),vram=new Uint8Array(65536);r[0x1e7e]=0;vram[0]=128;const palette=Array.from({length:16},()=>[0,0,0,0]);palette[1]=[255,30,40,255];let sprite=rasterSprite(r,vram,[{x:0,y:0,tile:0,size:8,prop:0}],palette);assert.deepEqual([...sprite.data.slice((96*128+64)*4,(96*128+64)*4+4)],palette[1]);sprite=rasterSprite(r,vram,[{x:0,y:0,tile:0,size:8,prop:64}],palette);assert.equal(sprite.data[(96*128+71)*4+3],255);assert.equal(sprite.data[(96*128+64)*4+3],0);assert.equal(turtlePalette(rom,6).length,16);assert.ok(turtlePieces(r,rom,0x400).length>0);});
+
+function finishQuestions(e){
+ assert.equal(e.startQuestions(),true);assert.equal(e.paused,true);
+ e.questionAction('jj','next',e.questions.token());
+ for(const role of ['jj','michelle']){
+  const q=e.questions.round.questions[e.questions.round.index];
+  assert.equal(e.questionAction(role,'answer',e.questions.token(),q.choices.indexOf(q.answer)),true);
+  assert.equal(e.questionAction(role,'next',e.questions.token()),true);
+ }
+}
+test('questions pause native play; retries earn both powers; stale and wrong-role answers fail',()=>{
+ const {e}=engine();assert.equal(e.startQuestions(),true);assert.equal(e.startQuestions(),false);e.pause(false);assert.equal(e.paused,true);
+ let token=e.questions.token();assert.equal(e.questionAction('michelle','next',token),false);e.questionAction('jj','next',token);assert.equal(e.questionAction('jj','next',token),false);
+ const q=e.questions.round.questions[0];token=e.questions.token();
+ assert.equal(e.questionAction('michelle','answer',token,q.choices.indexOf(q.answer)),false);
+ assert.equal(e.questionAction('jj','answer',token,999),false);
+ assert.equal(e.questionAction('jj','answer',token,q.choices.findIndex(c=>c!==q.answer)),true);
+ assert.equal(e.questions.round.phase,'retry');assert.equal(e.powers.jj,0);
+ e.questionAction('jj','next',e.questions.token());e.questionAction('jj','answer',e.questions.token(),q.choices.indexOf(q.answer));e.questionAction('jj','next',e.questions.token());
+ const m=e.questions.round.questions[1];e.questionAction('michelle','answer',e.questions.token(),m.choices.indexOf(m.answer));e.questionAction('michelle','next',e.questions.token());
+ assert.deepEqual(e.powers,{jj:45,michelle:45});assert.equal(e.paused,false);assert.equal(e.questions.round,null);
+ assert.equal(e.questionAction('jj','answer',token,0),false);
+});
+test('powers last 45 active seconds, stop during pause/scenes, and require a fresh round',()=>{
+ const {e,r}=engine();finishQuestions(e);e.pause(true);e.step(1);assert.equal(e.powers.jj,45);e.pause(false);
+ put(r,0x70,3);e.step(.05);assert.equal(e.powers.jj,45);put(r,0x70,10);
+ for(let i=0;i<899;i++)e.step(.05);assert.ok(e.powers.jj>0&&e.powers.jj<.051);
+ e.step(.05);e.step(.05);assert.equal(e.powers.jj,0);assert.equal(e.powers.michelle,0);assert.equal(e.action('jj','power'),false);
+ finishQuestions(e);assert.equal(e.powers.jj,45);
+});
+test('cancel and completion preserve an existing manual pause',()=>{
+ const {e}=engine();e.pause(true);e.startQuestions();e.cancelQuestions();assert.equal(e.paused,true);assert.equal(e.powers.jj,0);
+ finishQuestions(e);assert.equal(e.paused,true);e.pause(false);assert.equal(e.paused,false);
+});
+test('giant contact queues lethal native damage, without writing enemy HP or hitting distant lanes',()=>{
+ for(const role of ['jj','michelle']){
+  const {e,r}=engine();finishQuestions(e);enemy(r,{x:140,y:180});
+  if(role==='jj'){put(r,0x478,110);put(r,0x47c,180);e.michelle.x=20;}else{e.michelle.x=110;e.michelle.y=180;put(r,0x478,20);}
+  e.step(.05);assert.equal(word(r,0x91a),16);assert.equal(word(r,0x926),16);assert.equal(word(r,0x916),1);
+ }
+ const {e,r}=engine();finishQuestions(e);enemy(r,{x:140,y:130});e.michelle.x=140;e.michelle.y=190;put(r,0x478,140);put(r,0x47c,190);e.step(.05);assert.equal(word(r,0x916),0);
+});
+test('lock-on fire and laser hit distant enemies, respect cooldown and cannot run paused or expired',()=>{
+ for(const role of ['jj','michelle']){
+  const {e,r}=engine();finishQuestions(e);const target=enemy(r,{x:220,y:180,z:-40});e.world=readWorld(r);e.michelle.x=20;put(r,0x478,20);
+  assert.equal(e.action(role,'power'),true);assert.equal(word(r,target.slot+0x56),12);assert.equal(word(r,target.slot+0x4a),16);assert.equal(e.effects.at(-1).type,'beam');assert.equal(e.action(role,'power'),false);
+  e.pause(true);e.powerCooldowns[role]=0;assert.equal(e.action(role,'power'),false);e.pause(false);e.powers[role]=0;assert.equal(e.action(role,'power'),false);
+ }
+});
+
+test('reset loads a fresh native game after async restore and clears powers without dropping players',async t=>{
+ const {e,r}=engine();e.powers.jj=30;e.startQuestions();put(r,0x82,5);put(r,0x44a,0);e.world=readWorld(r);
+ t.mock.method(globalThis,'fetch',async()=>({ok:true,arrayBuffer:async()=>start.slice().buffer}));
+ e.gm.loadState=async state=>{await new Promise(resolve=>setTimeout(resolve,5));r.set(stateBlock(state,'RAM',131072));};
+ assert.equal(await e.reset(),true);assert.equal(e.world.level,0);assert.ok(e.world.dad.hp>0);assert.equal(e.michelle.hp,64);
+ assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.questions.round,null);assert.equal(e.resetting,false);
+ assert.deepEqual(e.connected,{dad:true,jj:true,michelle:true});assert.equal(e.paused,true);
+});
+test('failed reset download preserves the current adventure and releases the reset lock',async t=>{
+ const {e,r}=engine();put(r,0x82,5);e.powers.jj=20;
+ t.mock.method(globalThis,'fetch',async()=>({ok:false}));
+ await assert.rejects(e.reset(),/Could not load a fresh game/);
+ assert.equal(word(r,0x82),5);assert.equal(e.powers.jj,20);assert.equal(e.resetting,false);assert.equal(e.paused,false);
+});

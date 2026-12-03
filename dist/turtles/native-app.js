@@ -1,16 +1,18 @@
 import {Connection,roomCode,normalizeCode,validCode} from './network.js?v=original-1';
 import {ArrowPad} from '../arrow-pad.js?v=20261124-1';
-import {NativeEngine,validateState} from './native-engine.js?v=original-1';
+import {NativeEngine,validateState} from './native-engine.js?v=rampage-2';
+import {QuestionView,stopQuestionAudio} from '../question-view.js?v=20261124-1';
 import {getSave,storeSave} from './native-storage.js?v=original-1';
 const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Leonardo',michelle:'Michelle · Donatello'};
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
-let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false;
+let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false;
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
 function status(value){$('status').textContent=value;$('join-status').textContent=value;}
 async function awake(){try{wakeLock=await navigator.wakeLock?.request('screen');}catch{}}
 function controls(){
- $('player-name').textContent=roles[session.role];$('dad-tools').hidden=session.role!=='dad';$('heal').hidden=$('transform').hidden=session.role!=='michelle';
+ $('game').dataset.role=session.role;
+ $('player-name').textContent=roles[session.role];$('dad-tools').hidden=session.role!=='dad';$('heal').hidden=$('transform').hidden=true;
  $('screen').hidden=session.role!=='dad';$('remote-video').hidden=session.role==='dad';$('sound').hidden=session.role==='dad';
  $('hint').textContent=session.role==='dad'?'Arrows / WASD · Space attacks · J jumps.':'Attack steps toward the closest enemy, then swings.';
 }
@@ -22,8 +24,9 @@ function connect(code){
   onStream:stream=>{$('remote-video').srcObject=stream;$('remote-video').play().catch(()=>{});},
   onData:(data,role)=>{
    if(session.role==='dad'){
-    if(data.type==='input')session.engine?.input(role,data);
-    if(data.type==='action'&&['attack','jump','heal','transform','turtles'].includes(data.action))session.engine?.action(role,data.action);
+    if(data.type==='input'&&!resetting)session.engine?.input(role,data);
+    if(data.type==='action'&&!resetting&&['attack','jump','power'].includes(data.action))session.engine?.action(role,data.action);
+    if(data.type==='question'&&!resetting&&['answer','next'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
     if(data.type==='audio'&&role==='jj')phoneAudio(!data.enabled);
    }else if(data.type==='state'){session.state=data.state;session.lastState=performance.now();}
   }});
@@ -45,7 +48,8 @@ for(const button of document.querySelectorAll('button[data-role]'))button.onclic
 $('join-form').onsubmit=e=>{e.preventDefault();const code=normalizeCode($('code').value);if(!validCode(code)){status('Enter Dad’s two-letter code.');return;}$('room').textContent='CODE '+code;try{connect(code);}catch(error){status(error.message);}};
 $('back').onclick=()=>{session.connection?.close();session.role=null;show('home');};
 function sendInput(){
- if(!session.role)return;let x=vector.x+(keyboard.has('ArrowRight')||keyboard.has('d')?1:0)-(keyboard.has('ArrowLeft')||keyboard.has('a')?1:0),y=vector.y+(keyboard.has('ArrowDown')||keyboard.has('s')?1:0)-(keyboard.has('ArrowUp')||keyboard.has('w')?1:0);const d=Math.max(1,Math.hypot(x,y));const data={type:'input',x:x/d,y:y/d,attack:attackHeld||keyboard.has(' ')};
+ if(!session.role||resetting)return;let x=vector.x+(keyboard.has('ArrowRight')||keyboard.has('d')?1:0)-(keyboard.has('ArrowLeft')||keyboard.has('a')?1:0),y=vector.y+(keyboard.has('ArrowDown')||keyboard.has('s')?1:0)-(keyboard.has('ArrowUp')||keyboard.has('w')?1:0);const d=Math.max(1,Math.hypot(x,y));const data={type:'input',x:x/d,y:y/d,attack:attackHeld||keyboard.has(' ')};
+ if(session.state?.question){data.x=data.y=0;data.attack=false;}
  if(session.role==='dad')session.engine?.input('dad',data);else if(session.connected)session.connection?.send(data);
 }
 const pad=new ArrowPad($('arrows'),v=>{vector=v;sendInput();});
@@ -58,12 +62,32 @@ window.addEventListener('keydown',e=>{if($('game').hidden||e.target.matches('inp
 window.addEventListener('keyup',e=>{keyboard.delete(e.key.length===1?e.key.toLowerCase():e.key);sendInput();});
 window.addEventListener('blur',release);
 $('jump').onclick=()=>action('jump');$('heal').onclick=()=>action('heal');$('transform').onclick=()=>action('transform');$('turtle-forms').onclick=()=>action('turtles');
+const powerButton=document.createElement('button');powerButton.id='power-attack';powerButton.hidden=true;powerButton.innerHTML='<span>◎</span><small>LOCK-ON</small>';$('attack').after(powerButton);
+powerButton.onclick=()=>action('power');
+function questionAction(type,token,index){release();if(session.role==='dad'){session.engine?.questionAction('dad',type,token,index);broadcast();}else if(session.connected)session.connection.send({type:'question',action:type,token,index});}
+const quiz=new QuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
+const speak=quiz.speak.bind(quiz);quiz.speak=()=>{if(session.role==='jj'||session.role==='dad'&&!session.state?.children?.jj)speak();};
+$('quiz-listen').onclick=speak;
+$('questions').onclick=()=>{release();session.engine?.startQuestions();broadcast();};
+$('cancel-questions').onclick=()=>{session.engine?.cancelQuestions();broadcast();};
 $('pause').onclick=()=>{if(!session.engine?.ready)return;release();session.engine.pause(!session.engine.paused);broadcast();};$('retry').onclick=()=>action('start');
-async function save(notify=false){if(!session.engine?.ready||saving)return false;saving=true;try{await storeSave(session.engine.save());if(notify)session.engine.say('Original adventure saved on Dad’s device.');return true;}catch(error){if(notify)session.engine.say(error.message,5);return false;}finally{saving=false;}}
+async function save(notify=false){if(!session.engine?.ready||saving||resetting)return false;saving=true;try{await storeSave(session.engine.save());if(notify)session.engine.say('Original adventure saved on Dad’s device.');return true;}catch(error){if(notify)session.engine.say(error.message,5);return false;}finally{saving=false;}}
 $('save').onclick=()=>save(true);
+$('reset-game').onclick=async()=>{
+ const engine=session.engine;if(session.role!=='dad'||!engine?.ready||resetting||saving)return;
+ if(!window.confirm('Start a new game from level 1? This replaces the current Turtles save.'))return;
+ release();resetting=true;ui();
+ try{
+  await engine.reset();
+  await storeSave(engine.save());
+  if(document.hidden)engine.pause(true);else engine.pause(false);
+  status('New game started and saved.');
+ }catch(error){status(error.message);engine.say(error.message,6);}
+ finally{resetting=false;broadcast();ui();}
+};
 $('again').onclick=async()=>{try{const saved=await getSave();if(!saved){session.engine.say('No saved adventure yet.');return;}release();await session.engine.restore(saved);}catch(error){status(error.message);}};
 $('leave').onclick=async()=>{loading++;release();await save();session.engine?.stop();session.engine=null;session.connection?.close();session.connection=null;session.state=null;session.role=null;session.connected=false;$('remote-video').srcObject=null;$('native-frame').src='about:blank';wakeLock?.release();show('home');};
-document.addEventListener('visibilitychange',()=>{release();if(document.hidden&&session.engine?.ready){session.engine.pause(true);save();broadcast();}else if(!document.hidden&&session.role)awake();});
+document.addEventListener('visibilitychange',()=>{release();if(document.hidden&&session.engine?.ready){if(session.engine.questions.round)session.engine.questionWasPaused=true;session.engine.pause(true);save();broadcast();}else if(!document.hidden&&session.role)awake();});
 window.addEventListener('pagehide',()=>{release();save();});
 $('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();try{await screen.orientation?.lock?.('landscape');}catch{}}catch{status('Use browser full-screen or home-screen mode.');}};
 function phoneAudio(enabled){const al=session.engine?.gm.Module.AL?.currentCtx;if(!al)return;try{if(enabled)al.gain.connect(al.audioCtx.destination);else al.gain.disconnect(al.audioCtx.destination);}catch{}}
@@ -71,11 +95,27 @@ $('sound').onclick=()=>{const v=$('remote-video');v.muted=!v.muted;v.play().catc
 function broadcast(){if(session.role==='dad'&&session.engine){session.state=session.engine.snapshot();session.connection?.send({type:'state',state:session.state});}}
 function ui(){
  const s=session.state,host=session.role==='dad',online=host||session.connected&&performance.now()-session.lastState<4000;
- $('pause').textContent=s?.paused?'Resume':'Pause';$('pause').disabled=$('save').disabled=!s?.ready;
+ $('pause').textContent=s?.paused?'Resume':'Pause';$('pause').disabled=!s?.ready||!!s?.question;$('save').disabled=!s?.ready;
+ $('questions').disabled=!s?.active||!!s?.question||s?.dadDead;
+ $('again').disabled=$('retry').disabled=!!s?.question;
  for(const id of ['attack','jump'])$(id).disabled=!online||!s?.active||s?.paused;
  $('heal').disabled=!online||!s?.active||s.paused||s.healCooldown>0;$('transform').disabled=!online||!s?.active||s.paused||s.transformCooldown>0;
  $('heal').querySelector('small').textContent=s?.healCooldown>0?'HEAL '+Math.ceil(s.healCooldown)+'s':'HEAL TEAM';$('transform').querySelector('small').textContent=s?.transformCooldown>0?'READY '+Math.ceil(s.transformCooldown)+'s':'DISGUISE';
- $('turtle-forms').hidden=session.role!=='michelle'||!s?.disguise;$('power-status').textContent=s?.disguise?'TEAM: '+s.disguise:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
+ $('turtle-forms').hidden=true;
+ const power=s?.powers?.[session.role]||0;
+ powerButton.hidden=!power;powerButton.disabled=!online||!s?.active||s?.paused||s?.powerCooldowns?.[session.role]>0;
+ powerButton.querySelector('small').textContent=session.role==='jj'?'FIRE BREATH':'LASER';
+ $('power-status').textContent=power?`${session.role==='jj'?'T-REX':'GIANT UNICORN'} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
+ $('hint').textContent=power?'Touch enemies to stomp. Tap your lock-on attack!':s?.question?'Question time on JJ’s tablet.':host?'Questions unlock T-rex and unicorn powers.':'Hold arrows to move. Dad starts questions for powers.';
+ $('cancel-questions').hidden=!host;
+ const question=s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
+ if(question&&!quiz.question)release();
+ quiz.setConnected(online);quiz.render(question);
+ if(!session.role||$('game').hidden){quiz.render(null);stopQuestionAudio();}
+ $('reset-game').disabled=!s?.ready||resetting||saving;
+ $('reset-game').textContent=resetting?'Resetting?':'Reset Game';
+ if(resetting)for(const id of ['pause','save','questions','again','retry','leave','attack','jump','power-attack'])$(id).disabled=true;
+ else $('leave').disabled=false;
  if(host&&s?.ready)$('connection-message').hidden=true;
  if(!host){$('connection-message').hidden=online&&s?.ready;$('connection-message').textContent=online?'Dad is opening the original game…':'Waiting for Dad. Keep his game open; reconnecting…';}
 }

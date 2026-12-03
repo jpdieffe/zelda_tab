@@ -33,14 +33,15 @@ export function readWorld(r){
  }
  return {active,mode,event,level:word(r,0x82),cameraX:word(r,0x17a0),cameraY:word(r,0x17b0),dad:readPlayer(r,0x400),jj:readPlayer(r,0x470),enemies};
 }
-export function queueCompanionHit(r,target,source){
+export function queueCompanionHit(r,target,source,damage=4){
  const world=readWorld(r),e=world.enemies.find(e=>e.slot===target.slot&&e.type===target.type);
  if(!world.active||!e||e.hit||e.cooldown||!Number.isFinite(source.x)||!Number.isFinite(source.y)||Math.abs(e.x-source.x)>48||Math.abs(e.y-source.y)>18||Math.abs(e.z-(source.z||0))>30)return false;
  // CODE_038277 consumes the queued collision. The enemy's own reaction then
  // calls CODE_048572: native damage, death animation, drops and room counts.
  put(r,e.slot+0x46,1);put(r,e.slot+0x4e,1);put(r,e.slot+0x4c,0);
  put(r,e.slot+0x50,source.face<0?1:0);put(r,e.slot+0x52,0);
- put(r,e.slot+0x56,4);put(r,e.slot+0x58,0x6a0);put(r,e.slot+0x6e,0x6a0);
+ // CODE_0485A0 subtracts $56 from HP, preserving native deaths and room counts.
+ put(r,e.slot+0x56,Number.isFinite(damage)?Math.max(1,Math.min(0x7fff,Math.floor(damage))):4);put(r,e.slot+0x58,0x6a0);put(r,e.slot+0x6e,0x6a0);
  return true;
 }
 export function rgb(color){return [(color&31)*255/31,((color>>5)&31)*255/31,((color>>10)&31)*255/31,255];}
