@@ -5,6 +5,9 @@ export const word=(r,a)=>r[a]|r[a+1]<<8;
 export const signed=n=>n&0x8000?n-0x10000:n;
 export const put=(r,a,v)=>{r[a]=v&255;r[a+1]=(v>>8)&255;};
 export const romOffset=a=>(a>>>16)*0x8000+(a&0x7fff);
+// Zero-based native stage IDs: Sewer Surfin' and Neon Night-Riders.
+// The scenery scrolls underneath riders; their coordinates stay on screen.
+export const ridingStage=level=>level===2||level===7;
 export function stateBlock(state,name,size){
  const marker=new TextEncoder().encode(name+':'+String(size).padStart(6,'0')+':');
  outer:for(let p=0;p<=state.length-size-marker.length;p++){if(state[p]!==marker[0])continue;for(let i=1;i<marker.length;i++)if(state[p+i]!==marker[i])continue outer;return state.subarray(p+marker.length,p+marker.length+size);}

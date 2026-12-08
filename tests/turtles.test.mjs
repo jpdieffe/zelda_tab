@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {NativeEngine,validateState} from '../dist/turtles/native-engine.js';
+import {ANIMALS} from '../dist/turtles/animals.js';
 import {ROM_SHA256,word,put,stateBlock,findMemory,readWorld,queueCompanionHit,rasterSprite,turtlePalette,turtlePieces} from '../dist/turtles/native-memory.js';
 const start=new Uint8Array(readFileSync(new URL('../dist/turtles/assets/family-start.bin',import.meta.url)));
 const rom=new Uint8Array(readFileSync(new URL('../dist/turtles/turtles-in-time.sfc',import.meta.url)));
@@ -65,9 +66,62 @@ test('giant contact queues lethal native damage, without writing enemy HP or hit
 test('lock-on fire and laser hit distant enemies, respect cooldown and cannot run paused or expired',()=>{
  for(const role of ['jj','michelle']){
   const {e,r}=engine();finishQuestions(e);const target=enemy(r,{x:220,y:180,z:-40});e.world=readWorld(r);e.michelle.x=20;put(r,0x478,20);
-  assert.equal(e.action(role,'power'),true);assert.equal(word(r,target.slot+0x56),12);assert.equal(word(r,target.slot+0x4a),16);assert.equal(e.effects.at(-1).type,'beam');assert.equal(e.action(role,'power'),false);
+  assert.equal(e.action(role,'power'),true);assert.equal(word(r,target.slot+0x56),role==='jj'?12:16);assert.equal(word(r,target.slot+0x4a),16);assert.equal(e.effects.at(-1).type,role==='jj'?'fire':'laser');assert.equal(e.action(role,'power'),false);
   e.pause(true);e.powerCooldowns[role]=0;assert.equal(e.action(role,'power'),false);e.pause(false);e.powers[role]=0;assert.equal(e.action(role,'power'),false);
  }
+});
+
+test('surfing movement escapes the left edge with or without a transformation, including scroll wrap',()=>{
+ for(const level of [2,7])for(const powered of [false,true]){
+  const {e,r}=engine();put(r,0x82,level);put(r,0x17a0,65530);e.world=readWorld(r);e.previousWorld=e.world;e.michelle.x=10;e.michelle.y=180;e.powers.michelle=powered?45:0;
+  for(let i=0;i<60;i++){put(r,0x17a0,65530+i*8);e.input('michelle',{x:1,y:0});e.step(1/60);}
+  assert.ok(e.michelle.x>90,'scenery cannot overpower right input');
+  const x=e.michelle.x;for(let i=0;i<30;i++){put(r,0x17a0,500+i*8);e.input('michelle',{x:-1,y:0});e.step(1/60);}
+  assert.ok(e.michelle.x<x-40,'left input works too');
+  e.powers.michelle=.01;e.step(.02);e.input('michelle',{x:1,y:0});const before=e.michelle.x;e.step(.05);assert.ok(e.michelle.x>before,'returning to turtle keeps steering');
+ }
+});
+
+test('ordinary scrolling still follows the scene and stage transitions clear old attacks',()=>{
+ const {e,r}=engine();e.previousWorld=readWorld(r);e.michelle.x=150;put(r,0x17a0,e.previousWorld.cameraX+12);e.step(.01);assert.equal(e.michelle.x,138);
+ Object.assign(e.michelle,{attack:.3,jump:.5,z:-20});e.powers.michelle=25;put(r,0x82,2);e.step(.01);
+ assert.equal(e.michelle.attack,0);assert.equal(e.michelle.jump,0);assert.equal(e.michelle.z,0);assert.ok(e.powers.michelle>24);
+});
+
+test('both children can choose every animal; changing animals cannot extend rewards or bypass cooldowns',()=>{
+ const {e}=engine();for(const role of ['jj','michelle']){
+  const seen=new Set();e.powers[role]=12;e.powerCooldowns[role]=.5;
+  for(let i=0;i<Object.keys(ANIMALS).length;i++){seen.add(e.animalForms[role]);assert.equal(e.action(role,'animal'),true);}
+  assert.equal(seen.size,6);assert.equal(e.powers[role],12);assert.equal(e.powerCooldowns[role],.5);
+ }
+ assert.equal(e.action('dad','animal'),false);e.startQuestions();const before={...e.animalForms};assert.equal(e.action('jj','animal'),false);assert.deepEqual(e.animalForms,before);
+ assert.match(e.questions.snapshot().prompt,/T-rex/);assert.match(e.questions.snapshot().prompt,/unicorn/);
+});
+
+test('animal close attacks and specials have independent effects, ranges and cooldowns',()=>{
+ for(const id of Object.keys(ANIMALS)){
+  const {e,r}=engine();e.animalForms.michelle=id;e.powers.michelle=45;e.michelle.x=30;e.michelle.y=180;
+  const target=enemy(r,{x:200,y:180});e.world=readWorld(r);
+  assert.equal(e.action('michelle','attack'),true);assert.equal(e.effects.at(-1).type,'melee');assert.equal(word(r,target.slot+0x46),0,'melee cannot hit a distant enemy');
+  assert.equal(e.action('michelle','attack'),false);assert.equal(e.action('michelle','power'),true);assert.equal(e.effects.at(-1).type,ANIMALS[id].effect);
+  assert.equal(word(r,target.slot+0x56),id==='gorilla'?0:ANIMALS[id].damage);
+  assert.equal(e.action('michelle','power'),false);
+ }
+});
+
+test('chain lightning hits at most three enemies; shockwave stays local',()=>{
+ for(const id of ['tiger','gorilla']){
+  const {e,r}=engine();e.animalForms.michelle=id;e.powers.michelle=45;e.michelle.x=30;e.michelle.y=180;
+  for(let i=0;i<4;i++){const slot=0x8d0+i*0x70;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,50+i*60);put(r,slot+12,180);put(r,slot+0x4a,40);}
+  e.world=readWorld(r);e.action('michelle','power');assert.deepEqual(e.world.enemies.map(t=>word(r,t.slot+0x46)),id==='tiger'?[1,1,1,0]:[1,1,0,0]);
+ }
+});
+
+test('animal preferences survive saves, invalid names fall back safely, and rewards never reload',async()=>{
+ const {e}=engine();e.powers.michelle=30;e.meleeCooldowns.michelle=.4;
+ await e.restoreFamily({animalForms:{jj:'dragon',michelle:'gorilla'}});assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'gorilla'});assert.equal(e.powers.michelle,0);assert.equal(e.meleeCooldowns.michelle,0);
+ e.startQuestions();assert.match(e.questions.snapshot().prompt,/Dragon/);assert.match(e.questions.snapshot().prompt,/Gorilla/);e.cancelQuestions();
+ await e.restoreFamily({animalForms:{jj:'__proto__',michelle:'bad'}});assert.deepEqual(e.animalForms,{jj:'trex',michelle:'unicorn'});
 });
 
 test('reset loads a fresh native game after async restore and clears powers without dropping players',async t=>{

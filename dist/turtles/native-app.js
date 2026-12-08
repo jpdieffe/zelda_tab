@@ -1,3 +1,4 @@
+import {DEFAULT_ANIMALS,animalFor} from './animals.js';
 import {Connection,roomCode,normalizeCode,validCode} from './network.js?v=original-1';
 import {ArrowPad} from '../arrow-pad.js?v=20261124-1';
 import {NativeEngine,validateState} from './native-engine.js?v=rampage-2';
@@ -8,7 +9,7 @@ const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Le
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
 const releaseId=document.documentElement.dataset.release;
-for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Stomps + Reset · '+(releaseId?.slice(-6)||'preview');
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Animal arcade · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
 function status(value){$('status').textContent=value;$('join-status').textContent=value;}
@@ -28,7 +29,7 @@ function connect(code){
   onData:(data,role)=>{
    if(session.role==='dad'){
     if(data.type==='input'&&!resetting&&!updating)session.engine?.input(role,data);
-    if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power'].includes(data.action))session.engine?.action(role,data.action);
+    if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power','animal'].includes(data.action))session.engine?.action(role,data.action);
     if(data.type==='question'&&!resetting&&!updating&&['answer','next'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
     if(data.type==='audio'&&role==='jj')phoneAudio(!data.enabled);
    }else if(data.type==='state'){session.state=data.state;session.lastState=performance.now();}
@@ -67,6 +68,7 @@ window.addEventListener('blur',release);
 $('jump').onclick=()=>action('jump');$('heal').onclick=()=>action('heal');$('transform').onclick=()=>action('transform');$('turtle-forms').onclick=()=>action('turtles');
 const powerButton=document.createElement('button');powerButton.id='power-attack';powerButton.hidden=true;powerButton.innerHTML='<span>◎</span><small>LOCK-ON</small>';$('attack').after(powerButton);
 powerButton.onclick=()=>action('power');
+const animalButton=document.createElement('button');animalButton.id='choose-animal';animalButton.hidden=true;animalButton.onclick=()=>action('animal');$('power-status').after(animalButton);
 function questionAction(type,token,index){release();if(session.role==='dad'){session.engine?.questionAction('dad',type,token,index);broadcast();}else if(session.connected)session.connection.send({type:'question',action:type,token,index});}
 const quiz=new QuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
 const speak=quiz.speak.bind(quiz);quiz.speak=()=>{if(session.role==='jj'||session.role==='dad'&&!session.state?.children?.jj)speak();};
@@ -130,9 +132,14 @@ function ui(){
  $('turtle-forms').hidden=true;
  const power=s?.powers?.[session.role]||0;
  powerButton.hidden=!power;powerButton.disabled=!online||!s?.active||s?.paused||s?.powerCooldowns?.[session.role]>0;
- powerButton.querySelector('small').textContent=session.role==='jj'?'FIRE BREATH':'LASER';
- $('power-status').textContent=power?`${session.role==='jj'?'T-REX':'GIANT UNICORN'} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
- $('hint').textContent=power?'Touch enemies to stomp. Tap your lock-on attack!':s?.question?'Question time on JJ’s tablet.':host?'Questions unlock T-rex and unicorn powers.':'Hold arrows to move. Dad starts questions for powers.';
+ const animal=animalFor(s?.animalForms?.[session.role]||DEFAULT_ANIMALS[session.role]);
+ powerButton.querySelector('small').textContent=animal.special;powerButton.dataset.effect=animal.effect;
+ powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉'})[animal.effect];
+ animalButton.hidden=host;animalButton.disabled=!online||!s?.active||s?.paused;animalButton.textContent='Animal: '+animal.name+' ↻';
+ animalButton.title='Tap to choose the next animal. Questions unlock 45 seconds of power.';
+ $('attack').querySelector('small').textContent=power?animal.melee:'ATTACK';
+ $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
+ $('hint').textContent=power?'Attack up close. Use your special to hit a group!':s?.question?'Question time on JJ’s tablet.':host?'Questions unlock six animal powers.':'Choose an animal. Dad starts questions for powers.';
  $('cancel-questions').hidden=!host;
  const question=s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();

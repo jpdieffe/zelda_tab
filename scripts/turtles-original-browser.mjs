@@ -10,11 +10,11 @@ const errors=[],shot=(p,name)=>p.screenshot({path:fileURLToPath(new URL('../test
 try{
  const dad=await browser.newPage({viewport:{width:900,height:440},hasTouch:true}),jj=await browser.newPage({viewport:{width:1180,height:760},hasTouch:true}),michelle=await browser.newPage({viewport:{width:851,height:393},hasTouch:true});
  for(const p of [dad,jj,michelle])p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message);});
- console.log('Opening original game');const url=new URL('turtles/?test=1',base).href;await dad.goto(url);await dad.locator('button[data-role=dad]').click();
+ console.log('Opening original game');const url=new URL('turtles/?test=1',base).href;await dad.goto(url);await dad.waitForFunction(()=>window.__turtles);await dad.locator('button[data-role=dad]').click();
  await dad.waitForFunction(()=>window.__turtles?.engine?.ready,null,{timeout:100000});
  console.log('Native engine ready');assert.deepEqual(await dad.evaluate(()=>[window.__turtles.engine.world.dad.type,window.__turtles.engine.world.jj.type]),[8,2]);
  await dad.waitForFunction(()=>window.__turtles.connection.peer.open,null,{timeout:30000});const code=(await dad.locator('#room').textContent()).replace('CODE ','');
- console.log('Host code',code);for(const [page,role]of [[jj,'jj'],[michelle,'michelle']]){console.log('Joining',role);await page.goto(url);await page.locator(`button[data-role=${role}]`).click();await page.locator('#code').fill(code);await page.locator('#join-form button').click();await page.waitForFunction(()=>document.getElementById('remote-video').videoWidth>0,null,{timeout:30000});}
+ console.log('Host code',code);for(const [page,role]of [[jj,'jj'],[michelle,'michelle']]){console.log('Joining',role);await page.goto(url);await page.waitForFunction(()=>window.__turtles);await page.locator(`button[data-role=${role}]`).click();await page.locator('#code').fill(code);await page.locator('#join-form button').click();await page.waitForFunction(()=>document.getElementById('remote-video').videoWidth>0,null,{timeout:30000});}
  await dad.waitForFunction(()=>window.__turtles.engine.connected.jj&&window.__turtles.engine.connected.michelle);
  await dad.waitForTimeout(700);await shot(jj,'native-start');await shot(michelle,'phone');
  console.log('PASS original SNES ROM, correct native turtles, both guest video streams');
@@ -48,6 +48,13 @@ try{
  await dad.waitForFunction(()=>window.__turtles.engine.powers.jj>43&&window.__turtles.engine.powers.michelle>43&&!window.__turtles.engine.paused);
  await jj.locator('#power-attack').waitFor({state:'visible'});await michelle.locator('#power-attack').waitFor({state:'visible'});
  assert.match(await jj.locator('#power-attack').textContent(),/FIRE BREATH/);assert.match(await michelle.locator('#power-attack').textContent(),/LASER/);
+ for(const [page,role]of [[jj,'jj'],[michelle,'michelle']]){
+  const seen=new Set();for(let i=0;i<6;i++){
+   const old=await dad.evaluate(role=>window.__turtles.engine.animalForms[role],role);seen.add(old);await page.locator('#choose-animal').tap();
+   await dad.waitForFunction(({role,old})=>window.__turtles.engine.animalForms[role]!==old,{role,old});
+  }assert.equal(seen.size,6);
+ }
+ assert.equal(await dad.locator('#choose-animal').isVisible(),false);console.log('PASS both guests select all six animals over their real connections');
  const pad=await jj.locator('#arrows').boundingBox(),buttons=await jj.locator('.actions').boundingBox();assert.ok(Math.abs(pad.x+pad.width/2-590)<2,'JJ arrows centered');assert.ok(buttons.x-pad.x-pad.width<=16,'actions next to arrows');
  await dad.evaluate(()=>{const e=window.__turtles.engine;const put=(a,v)=>{e.ram[a]=v&255;e.ram[a+1]=(v>>8)&255;};put(0x478,78);put(0x47c,190);put(0x480,0);e.michelle.x=180;e.michelle.y=190;});
  await jj.waitForTimeout(200);await shot(jj,'rampage');console.log('PASS synchronized questions, retries, 45-second transformations and centered controls');
@@ -86,7 +93,7 @@ try{
  assert.equal(await dad.locator('#room').textContent(),roomBefore);assert.ok(await dad.evaluate(()=>window.__turtles.connection.has('jj')&&window.__turtles.connection.has('michelle')));
  const savedLevel=await dad.evaluate(async()=>{const {getSave}=await import('./native-storage.js?v=original-1');return (await getSave()).level;});assert.equal(savedLevel,0);
  console.log('PASS Dad-only reset, cancel, fresh save and retained player connections');
- await dad.reload();await dad.locator('button[data-role=dad]').click();await dad.waitForFunction(()=>window.__turtles.engine?.ready,null,{timeout:100000});assert.match(await dad.locator('#status').textContent(),/restored|Waiting|connected/);
+ await dad.reload();await dad.waitForFunction(()=>window.__turtles);await dad.locator('button[data-role=dad]').click();await dad.waitForFunction(()=>window.__turtles.engine?.ready,null,{timeout:100000});assert.match(await dad.locator('#status').textContent(),/restored|Waiting|connected/);
  console.log('PASS pause, responsive controls, native save and reload');
  const beforeUpdate=dad.url();await dad.evaluate(()=>{const e=window.__turtles.engine;window.originalSave=e.save;e.save=()=>{throw Error('Save unavailable for test.');};});
  await dad.locator('#update-game').tap();await dad.waitForFunction(()=>document.getElementById('update-status').textContent.includes('Update cancelled'));
