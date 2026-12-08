@@ -23,7 +23,7 @@ export class NativeEngine{
   this.emulator=this.frame.contentWindow.EJS_emulator;this.gm=this.emulator.gameManager;
   this.gm.functions.setKeyboardEnabled(0);
   const initial=saved?.state||new Uint8Array(await(await fetch('./assets/family-start.bin')).arrayBuffer());validateState(initial);
-  this.gm.loadState(initial);this.gm.toggleMainLoop(1);await wait(220);
+  this.gm.loadState(prepareFamilyState(initial,saved?.family));this.gm.toggleMainLoop(1);await wait(220);
   this.gm.toggleMainLoop(0);const [size,start]=this.gm.functions.saveStateInfo().split('|').map(Number),state=this.gm.Module.HEAPU8.slice(start,start+size);
   const heap=this.gm.Module.HEAPU8,ram=findMemory(heap,stateBlock(state,'RAM',131072),start,size),vram=findMemory(heap,stateBlock(state,'VRA',65536),start,size),rom=findMemory(heap,this.rom);
   if(ram.length!==1||vram.length!==1||rom.length!==1)throw Error('Could not safely connect to the original game. Reload to retry.');
@@ -49,7 +49,7 @@ export class NativeEngine{
   this.animalForms={...DEFAULT_ANIMALS};for(const role of ['jj','michelle'])if(Object.hasOwn(ANIMALS,family?.animalForms?.[role]))this.animalForms[role]=family.animalForms[role];
   const m=family?.michelle;if(m&&Number.isFinite(m.x)&&Number.isFinite(m.y))Object.assign(this.michelle,{x:clamp(m.x,8,248),y:clamp(m.y,110,208),hp:Number.isFinite(m.hp)?clamp(m.hp,1,64):64});
  }
- async restore(saved){validateState(saved.state);this.pause(true);try{this.gm.loadState(saved.state);this.world=readWorld(this.ram);await this.restoreFamily(saved.family);this.healCooldown=0;this.transformCooldown=0;this.say('Original adventure restored.');}finally{this.pause(false);}}
+ async restore(saved){const state=prepareFamilyState(saved.state,saved.family);this.pause(true);try{await this.gm.loadState(state);await wait(250);this.gm.toggleMainLoop(0);this.world=readWorld(this.ram);await this.restoreFamily(saved.family);this.healCooldown=0;this.transformCooldown=0;this.say('Original adventure restored.');}finally{this.pause(false);}}
  async reset(){
   if(!this.ready||this.resetting)return false;
   this.resetting=true;const wasPaused=this.paused;this.pause(true);
@@ -57,7 +57,7 @@ export class NativeEngine{
    const response=await fetch('./assets/family-start.bin');
    if(!response.ok)throw Error('Could not load a fresh game. Please try Reset Game again.');
    const state=new Uint8Array(await response.arrayBuffer());validateState(state);
-   await this.gm.loadState(state);
+   await this.gm.loadState(prepareFamilyState(state));
    // EmulatorJS applies saves asynchronously and restarts its native loop.
    await wait(250);this.gm.toggleMainLoop(0);this.world=readWorld(this.ram);
    await this.restoreFamily();this.cooldowns={dad:0,jj:0};this.healCooldown=0;this.transformCooldown=0;this.time=0;
@@ -209,10 +209,17 @@ export class NativeEngine{
   if(this.paused){c.fillStyle='#07131cd9';c.fillRect(55,170,402,82);c.textAlign='center';c.fillStyle='#e8edb2';c.font='bold 24px monospace';c.fillText('PAUSED',256,206);c.font='12px monospace';c.fillText('Dad: tap Resume',256,232);}
  }
  snapshot(){return {ready:this.ready,paused:this.paused,active:!!this.world?.active,level:this.world?.level||0,healCooldown:this.healCooldown,transformCooldown:this.transformCooldown,disguise:this.disguise?this.forms[this.disguise]?.name:null,notice:this.notice,noticeLeft:this.noticeLeft,dadDead:!!this.world?.dad.dead,powers:{...this.powers},animalForms:{...this.animalForms},powerCooldowns:{...this.powerCooldowns},question:this.questions.snapshot(),children:{...this.connected}};}
- save(){if(!this.ready||!this.world?.active||this.world.dad.dead)throw Error('Wait until Dad is safely playing before saving.');return {version:2,rom:ROM_SHA256,state:this.gm.getState(),date:Date.now(),level:this.world.level,family:{animalForms:{...this.animalForms},forms:Object.fromEntries(Object.entries(this.forms).filter(([,f])=>f.dynamic||f.savedImage).map(([k,f])=>[k,f.savedImage||f.frames[0].toDataURL('image/png')])),disguise:this.disguise,michelle:{x:this.michelle.x,y:this.michelle.y,hp:this.michelle.hp}}};}
+ save(){if(!this.ready||!this.world?.active||this.world.dad.dead)throw Error('Wait until Dad is safely playing before saving.');return {version:2,rom:ROM_SHA256,state:this.gm.getState(),date:Date.now(),level:this.world.level,family:{dadLivesGranted:true,animalForms:{...this.animalForms},forms:Object.fromEntries(Object.entries(this.forms).filter(([,f])=>f.dynamic||f.savedImage).map(([k,f])=>[k,f.savedImage||f.frames[0].toDataURL('image/png')])),disguise:this.disguise,michelle:{x:this.michelle.x,y:this.michelle.y,hp:this.michelle.hp}}};}
  stop(){this.release();this.gm?.toggleMainLoop(0);this.ready=false;}
 }
 export function validateState(state){if(!(state instanceof Uint8Array)||state.length>2_000_000)throw Error('Invalid Turtles save.');const r=stateBlock(state,'RAM',131072);if(word(r,0x32)!==6||word(r,0x82)>15||word(r,0x414)!==8||word(r,0x484)!==2)throw Error('This is not a family Turtles in Time save.');return true;}
+export function prepareFamilyState(state,family){
+ validateState(state);const prepared=state.slice();
+ // Patch the snapshot before the emulator applies it asynchronously. Native RAM
+ // counts spares: 24 plus the current turtle is 25. Upgrade old saves only once.
+ if(family?.dadLivesGranted!==true)put(stateBlock(prepared,'RAM',131072),0x1aa0,24);
+ return prepared;
+}
 function spriteCanvas(sprite){const c=document.createElement('canvas');c.width=c.height=128;c.getContext('2d').putImageData(new ImageData(sprite.data,128,128),0,0);return c;}
 async function loadImage(file){const image=new Image();image.src='./assets/'+file;await image.decode();return image;}
 function distance(a,b){return Math.hypot(a.x-b.x,(a.y-b.y)*1.6);}

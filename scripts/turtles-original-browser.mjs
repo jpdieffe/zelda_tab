@@ -13,6 +13,7 @@ try{
  console.log('Opening original game');const url=new URL('turtles/?test=1',base).href;await dad.goto(url);await dad.waitForFunction(()=>window.__turtles);await dad.locator('button[data-role=dad]').click();
  await dad.waitForFunction(()=>window.__turtles?.engine?.ready,null,{timeout:100000});
  console.log('Native engine ready');assert.deepEqual(await dad.evaluate(()=>[window.__turtles.engine.world.dad.type,window.__turtles.engine.world.jj.type]),[8,2]);
+ assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]+1),25);
  await dad.waitForFunction(()=>window.__turtles.connection.peer.open,null,{timeout:30000});const code=(await dad.locator('#room').textContent()).replace('CODE ','');
  console.log('Host code',code);for(const [page,role]of [[jj,'jj'],[michelle,'michelle']]){console.log('Joining',role);await page.goto(url);await page.waitForFunction(()=>window.__turtles);await page.locator(`button[data-role=${role}]`).click();await page.locator('#code').fill(code);await page.locator('#join-form button').click();await page.waitForFunction(()=>document.getElementById('remote-video').videoWidth>0,null,{timeout:30000});}
  await dad.waitForFunction(()=>window.__turtles.engine.connected.jj&&window.__turtles.engine.connected.michelle);
@@ -90,6 +91,7 @@ try{
  dad.once('dialog',dialog=>dialog.accept());await dad.locator('#reset-game').tap();
  await dad.waitForFunction(()=>document.getElementById('status').textContent==='New game started and saved.');
  assert.deepEqual(await dad.evaluate(()=>{const e=window.__turtles.engine;return [e.world.level,e.powers.jj,e.powers.michelle,e.michelle.hp];}),[0,0,0,64]);
+ assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]+1),25);
  assert.equal(await dad.locator('#room').textContent(),roomBefore);assert.ok(await dad.evaluate(()=>window.__turtles.connection.has('jj')&&window.__turtles.connection.has('michelle')));
  const savedLevel=await dad.evaluate(async()=>{const {getSave}=await import('./native-storage.js?v=original-1');return (await getSave()).level;});assert.equal(savedLevel,0);
  console.log('PASS Dad-only reset, cancel, fresh save and retained player connections');
