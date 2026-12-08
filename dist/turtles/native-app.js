@@ -142,9 +142,12 @@ function ui(){
  powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉'})[animal.effect];
  animalButton.hidden=host;animalButton.disabled=!online||!s?.active||s?.paused;animalButton.textContent='Animal: '+animal.name+' ↻';
  animalButton.title='Tap to choose the next animal. Questions unlock 45 seconds of power.';
- $('attack').querySelector('small').textContent=power?animal.melee:'ATTACK';
+ const altWait=power&&animal.altEffect?s?.meleeCooldowns?.[session.role]||0:0;
+ $('attack').disabled||=altWait>0;
+ $('attack').querySelector('small').textContent=power?animal.melee+(altWait>0?' '+Math.ceil(altWait)+'s':''):'ATTACK';
+ $('attack').querySelector('span').textContent=power&&animal.altEffect?(animal.altEffect==='crunch'?'🦷':'🌈'):'⚔';
  $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
- $('hint').textContent=power?'Attack up close. Use your special to hit a group!':s?.question?'Question time on JJ’s tablet.':host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
+ $('hint').textContent=power?(animal.altEffect==='crunch'?'Crunch all enemies (4s). Fire breath blasts across the screen.':animal.altEffect==='rainbow'?'Rainbow wave clears enemies + heals everyone (5s). Laser fires across the screen.':'Attack up close. Use your special to hit a group!'):s?.question?'Question time on JJ’s tablet.':host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
  $('cancel-questions').hidden=!host;
  const question=s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();

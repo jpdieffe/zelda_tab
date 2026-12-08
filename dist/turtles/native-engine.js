@@ -5,6 +5,8 @@ import {ridingStage,companionMinY,queuePlayerHit,readWeapon} from './native-memo
 import {ANIMALS,DEFAULT_ANIMALS,animalFor,nextAnimal} from './animals.js';
 import {Ambush} from './ambush.js';
 import {TEAM_REWARDS,nextReward} from './team-rewards.js';
+import {beamEnd,screenPowerReach,drawScreenPower} from './screen-powers.js';
+import {playPowerSound} from './power-audio.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const input=()=>({x:0,y:0,attack:false,at:0});
@@ -15,6 +17,7 @@ export class NativeEngine{
  powerCooldowns={jj:0,michelle:0};
  animalForms={...DEFAULT_ANIMALS};
  meleeCooldowns={jj:0,michelle:0};
+ attackAnimations={jj:0,michelle:0};
  rewardChoice='animal';
  ambush=new Ambush();
  ambushHurtCooldowns={dad:0,jj:0,michelle:0};
@@ -54,7 +57,7 @@ export class NativeEngine{
   Object.assign(this.michelle,{x:clamp(this.world.dad.x+96,16,240),y:clamp(this.world.dad.y+12,110,208),z:0,hp:64,respawn:0,invulnerable:2,attack:0,cooldown:0,jump:0});
   for(const [type,data]of Object.entries(family?.forms||{})){if(this.forms[type]||typeof data!=='string'||!data.startsWith('data:image/png;base64,')||data.length>200000)continue;try{const image=new Image();image.src=data;await image.decode();if(image.width===128&&image.height===128)this.forms[type]={name:formName(Number(type)),frames:[image],savedImage:data};}catch{}}
   // Old disguises and temporary rewards never reactivate through a save.
-  this.questions.round=null;this.powers={jj:0,michelle:0};this.powerCooldowns={jj:0,michelle:0};this.meleeCooldowns={jj:0,michelle:0};this.effects=[];
+  this.questions.round=null;this.powers={jj:0,michelle:0};this.powerCooldowns={jj:0,michelle:0};this.meleeCooldowns={jj:0,michelle:0};this.attackAnimations={jj:0,michelle:0};this.effects=[];
   this.animalForms={...DEFAULT_ANIMALS};for(const role of ['jj','michelle'])if(Object.hasOwn(ANIMALS,family?.animalForms?.[role]))this.animalForms[role]=family.animalForms[role];
   const m=family?.michelle;if(m&&Number.isFinite(m.x)&&Number.isFinite(m.y))Object.assign(this.michelle,{x:clamp(m.x,8,248),y:clamp(m.y,110,208),hp:Number.isFinite(m.hp)?clamp(m.hp,1,64):64});
  }
@@ -135,9 +138,10 @@ export class NativeEngine{
   const animal=animalFor(this.animalForms[role]),available=this.enemies.filter(e=>!e.hit&&!e.cooldown).sort((a,b)=>distance(p,a)-distance(p,b)),target=available[0];
   if(target)p.face=target.x<p.x?-1:1;
   if(role==='jj'){const flags=word(this.ram,0x474);put(this.ram,0x474,p.face<0?flags|0x2020:flags&~0x2020);}
-  const from={x:p.x+p.face*animal.mouth[0],y:p.y+p.z-animal.mouth[1]},to=target?{x:target.x,y:target.y+target.z-22}:{x:p.x+p.face*150,y:from.y};
+  const from={x:p.x+p.face*animal.mouth[0],y:p.y+p.z-animal.mouth[1]},aim=target?{x:target.x,y:target.y+target.z-22}:null;
+  const to=['fire','laser'].includes(animal.effect)?beamEnd(from,aim,p.face):aim||{x:p.x+p.face*150,y:from.y};
   let targets=target?[target]:[];
-  if(animal.effect==='fire')targets=available.filter(e=>e===target||target&&distance(e,target)<45);
+  if(['fire','laser'].includes(animal.effect))targets=available.filter(e=>e===target||(e.x-p.x)*p.face>=0&&Math.abs(e.y-(target||p).y)<(animal.effect==='fire'?28:16)&&Math.abs(e.z-(target||p).z)<30);
   if(animal.effect==='lightning'||animal.effect==='feather')targets=available.slice(0,3);
   if(animal.effect==='shockwave')targets=available.filter(e=>distance(e,p)<115&&Math.abs(e.z-p.z)<35);
   for(const e of targets)this.hitEnemy(e,{...e,face:p.face},animal.damage);
@@ -148,19 +152,36 @@ export class NativeEngine{
   if(this.meleeCooldowns[role])return false;
   const p=role==='jj'?this.world.jj:this.michelle;if(p.dead||p.respawn)return false;
   const id=this.animalForms[role],target=this.nearest(p);
+  const animal=animalFor(id);
+  if(animal.altEffect){
+   this.meleeCooldowns[role]=animal.altCooldown;this.attackAnimations[role]=.5;
+   if(animal.altEffect==='rainbow')this.healTeam();
+   this.effects.push({type:animal.altEffect,role,level:this.world.level,left:animal.altEffect==='crunch'?1.15:1.5,duration:animal.altEffect==='crunch'?1.15:1.5});
+   playPowerSound(this.gm?.Module.AL?.currentCtx,animal.altEffect);return true;
+  }
   if(target)p.face=target.x<p.x?-1:1;
   if(role==='jj'){const flags=word(this.ram,0x474);put(this.ram,0x474,p.face<0?flags|0x2020:flags&~0x2020);}
   for(const e of this.enemies)if((e.x-p.x)*p.face>=-12)this.hitEnemy(e,p,id==='gorilla'?18:10);
-  this.meleeCooldowns[role]=.45;
+  this.meleeCooldowns[role]=.45;this.attackAnimations[role]=.25;
   this.effects.push({type:'melee',animal:id,role,left:.25,duration:.25,face:p.face,from:{x:p.x+p.face*28,y:p.y+p.z-30}});return true;
+ }
+ stepScreenPowers(){
+  // Retry normal native damage queues through hit recovery, preserving death
+  // animations and stage progression. Pending, offscreen ambush waves survive.
+  for(const f of this.effects){
+   if(f.level!==this.world.level||!['crunch','rainbow'].includes(f.type))continue;
+   const reach=screenPowerReach(f);
+   for(const enemy of this.enemies)if(enemy.x>=-32&&enemy.x<=reach)this.hitEnemy(enemy,{...enemy,face:1},enemy.hp);
+  }
  }
  stepPowers(dt){
   for(const role of ['jj','michelle']){
    this.powerCooldowns[role]=Math.max(0,this.powerCooldowns[role]-dt);
    this.meleeCooldowns[role]=Math.max(0,this.meleeCooldowns[role]-dt);
+   this.attackAnimations[role]=Math.max(0,this.attackAnimations[role]-dt);
    if(!this.powers[role])continue;
    this.powers[role]=Math.max(0,this.powers[role]-dt);
-   if(!this.powers[role]){this.effects=this.effects.filter(f=>f.role!==role);this.say(`${role==='jj'?'JJ':'Michelle'} is a turtle again. Dad can start more questions!`);continue;}
+   if(!this.powers[role]){this.effects=this.effects.filter(f=>f.role!==role||['crunch','rainbow'].includes(f.type));this.say(`${role==='jj'?'JJ':'Michelle'} is a turtle again. Dad can start more questions!`);continue;}
    if(!this.connected[role])continue;
    const p=role==='jj'?this.world.jj:this.michelle;if(p.dead||p.respawn)continue;
    if(role==='jj')put(this.ram,0x4de,2);else p.invulnerable=Math.max(p.invulnerable,.1);
@@ -206,7 +227,7 @@ export class NativeEngine{
   // Replenish spare lives, not health or the native invulnerability timer.
   put(this.ram,0x1ae0,9);
   this.healCooldown=Math.max(0,this.healCooldown-dt);this.transformCooldown=Math.max(0,this.transformCooldown-dt);
-  this.effects=this.effects.filter(f=>(f.left-=dt)>0);
+  this.effects=this.effects.filter(f=>(f.level===undefined||f.level===w.level)&&(f.left-=dt)>0);
   for(const role of ['dad','jj']){
    this.cooldowns[role]=Math.max(0,this.cooldowns[role]-dt);this.attackPulse[role]=Math.max(0,this.attackPulse[role]-dt);this.jumpPulse[role]=Math.max(0,this.jumpPulse[role]-dt);
    const data=performance.now()-this.inputs[role].at<700?this.inputs[role]:input();
@@ -230,7 +251,7 @@ export class NativeEngine{
   }
   p.x=clamp(p.x,10,246);p.y=clamp(p.y,companionMinY(w),212);
   this.followDad();
-  this.stepPowers(dt);
+  this.stepPowers(dt);this.stepScreenPowers();
   this.stepAmbush(dt);
   this.captureEnemies();
  }
@@ -245,7 +266,7 @@ export class NativeEngine{
    const actors=[{...w.dad,role:'dad'},{...w.jj,role:'jj'},{...this.michelle,role:'michelle'}].sort((a,b)=>a.y-b.y);
    for(const p of actors){if(p.role==='michelle'&&p.respawn||p.role!=='michelle'&&(!p.type||!p.frame))continue;
     if(p.role==='michelle'&&ridingStage(w.level))drawSurfboard(c,p,this.time,!!this.powers.michelle,w.level===7);
-    let image,flip=false;if(this.powers[p.role]){drawRampage(c,this.animalForms[p.role],p,this.time,this.powerCooldowns[p.role]>.08,this.meleeCooldowns[p.role]>.2);}
+    let image,flip=false;if(this.powers[p.role]){drawRampage(c,this.animalForms[p.role],p,this.time,this.powerCooldowns[p.role]>.08,this.attackAnimations[p.role]>0);}
     else if(this.disguise&&this.forms[this.disguise]){const f=this.forms[this.disguise].frames;image=f[Math.floor(this.time*8)%f.length];flip=p.face<0;}
     else if(p.role==='michelle'){const group=p.attack?'attack':p.jump?'jump':this.inputs.michelle.x||this.inputs.michelle.y?'walk':'idle',f=this.don[group];image=f[Math.floor((group==='walk'?p.walk:this.time*12))%f.length];flip=p.face<0;}
     else{image=this.sprite(p.slot,TYPES[p.role]);flip=p.face<0;}
@@ -254,13 +275,13 @@ export class NativeEngine{
    }
    c.fillStyle='#101423';c.fillRect(0,0,512,64);c.textAlign='left';
    for(const [i,role]of ['dad','jj','michelle'].entries()){const p=role==='michelle'?this.michelle:w[role],max=role==='dad'?48:role==='jj'?80:64,color=role==='dad'?'#f77171':role==='jj'?'#75b9ff':'#cd9cf7',x=8+i*170;c.fillStyle=color;c.font='bold 12px monospace';c.fillText(role==='dad'?'DAD · RAPH':role==='jj'?'JJ · LEO':'MICHELLE · DON',x,15);c.fillStyle='#394253';c.fillRect(x,23,150,8);c.fillStyle=color;c.fillRect(x,23,150*clamp(p.hp/max,0,1),8);c.font='10px monospace';c.fillText(this.powers[role]?`${animalFor(this.animalForms[role]).name.toUpperCase()} ${Math.ceil(this.powers[role])}s`:role==='dad'?`LIVES ${word(this.ram,0x1aa0)+1}`:'INFINITE LIVES',x,46);}
-   for(const f of this.effects){if(['fire','laser','lightning','feather','shockwave','melee'].includes(f.type)){drawLockOn(c,f,this.time);continue;}c.fillStyle=f.type==='hit'?'#fff1a5':f.type==='heal'?'#ffa8c7':'#dbaaff';c.font='bold 25px monospace';c.textAlign='center';if(f.type==='hit')c.fillText('✦',f.x*2,f.y*2);else for(const p of actors)c.fillText(f.type==='heal'?'♥':'✦',p.x*2,p.y*2-100-(1-f.left)*30);}
+   for(const f of this.effects){if(['crunch','rainbow'].includes(f.type)){drawScreenPower(c,f,this.time);continue;}if(['fire','laser','lightning','feather','shockwave','melee'].includes(f.type)){drawLockOn(c,f,this.time);continue;}c.fillStyle=f.type==='hit'?'#fff1a5':f.type==='heal'?'#ffa8c7':'#dbaaff';c.font='bold 25px monospace';c.textAlign='center';if(f.type==='hit')c.fillText('✦',f.x*2,f.y*2);else for(const p of actors)c.fillText(f.type==='heal'?'♥':'✦',p.x*2,p.y*2-100-(1-f.left)*30);}
   }
   if(this.ambush.remaining){c.fillStyle='#291a31dd';c.fillRect(145,66,222,20);c.fillStyle='#ffd999';c.font='bold 12px monospace';c.textAlign='center';c.fillText(`AMBUSH: ${this.ambush.remaining} / 50 LEFT`,256,80);}
   if(this.noticeLeft){c.fillStyle='#091524dd';c.fillRect(0,422,512,26);c.font='12px monospace';c.textAlign='center';c.fillStyle='#f4eabb';c.fillText(this.notice,256,439);}
   if(this.paused){c.fillStyle='#07131cd9';c.fillRect(55,170,402,82);c.textAlign='center';c.fillStyle='#e8edb2';c.font='bold 24px monospace';c.fillText('PAUSED',256,206);c.font='12px monospace';c.fillText('Dad: tap Resume',256,232);}
  }
- snapshot(){return {ready:this.ready,paused:this.paused,active:!!this.world?.active,level:this.world?.level||0,healCooldown:this.healCooldown,transformCooldown:this.transformCooldown,disguise:this.disguise?this.forms[this.disguise]?.name:null,notice:this.notice,noticeLeft:this.noticeLeft,dadDead:!!this.world?.dad.dead,rewardChoice:this.rewardChoice,ambushRemaining:this.ambush.remaining,powers:{...this.powers},animalForms:{...this.animalForms},powerCooldowns:{...this.powerCooldowns},question:this.questions.snapshot(),children:{...this.connected}};}
+ snapshot(){return {ready:this.ready,paused:this.paused,active:!!this.world?.active,level:this.world?.level||0,healCooldown:this.healCooldown,transformCooldown:this.transformCooldown,disguise:this.disguise?this.forms[this.disguise]?.name:null,notice:this.notice,noticeLeft:this.noticeLeft,dadDead:!!this.world?.dad.dead,rewardChoice:this.rewardChoice,ambushRemaining:this.ambush.remaining,powers:{...this.powers},animalForms:{...this.animalForms},powerCooldowns:{...this.powerCooldowns},meleeCooldowns:{...this.meleeCooldowns},question:this.questions.snapshot(),children:{...this.connected}};}
  save(){if(!this.ready||!this.world?.active||this.world.dad.dead)throw Error('Wait until Dad is safely playing before saving.');return {version:2,rom:ROM_SHA256,state:this.gm.getState(),date:Date.now(),level:this.world.level,family:{dadLivesGranted:true,rewardChoice:this.rewardChoice,animalForms:{...this.animalForms},forms:Object.fromEntries(Object.entries(this.forms).filter(([,f])=>f.dynamic||f.savedImage).map(([k,f])=>[k,f.savedImage||f.frames[0].toDataURL('image/png')])),disguise:this.disguise,michelle:{x:this.michelle.x,y:this.michelle.y,hp:this.michelle.hp}}};}
  stop(){this.release();this.gm?.toggleMainLoop(0);this.ready=false;}
 }
