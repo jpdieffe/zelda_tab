@@ -1,4 +1,5 @@
 import {DEFAULT_ANIMALS,animalFor} from './animals.js';
+import {TEAM_REWARDS} from './team-rewards.js';
 import {Connection,roomCode,normalizeCode,validCode} from './network.js?v=original-1';
 import {ArrowPad} from '../arrow-pad.js?v=20261124-1';
 import {NativeEngine,validateState} from './native-engine.js?v=rampage-2';
@@ -9,8 +10,9 @@ const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Le
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
 const releaseId=document.documentElement.dataset.release;
-for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Animal arcade · '+(releaseId?.slice(-6)||'preview');
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Team rewards · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
+for(const event of ['selectstart','contextmenu'])document.addEventListener(event,e=>{if(e.target.closest?.('button,.controls'))e.preventDefault();});
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
 function status(value){$('status').textContent=value;$('join-status').textContent=value;}
 async function awake(){try{wakeLock=await navigator.wakeLock?.request('screen');}catch{}}
@@ -74,6 +76,7 @@ const quiz=new QuestionView((token,index)=>questionAction('answer',token,index),
 const speak=quiz.speak.bind(quiz);quiz.speak=()=>{if(session.role==='jj'||session.role==='dad'&&!session.state?.children?.jj)speak();};
 $('quiz-listen').onclick=speak;
 $('questions').onclick=()=>{release();session.engine?.startQuestions();broadcast();};
+const rewardButton=document.createElement('button');rewardButton.id='reward-choice';rewardButton.onclick=()=>{action('reward');broadcast();};$('questions').before(rewardButton);
 $('cancel-questions').onclick=()=>{session.engine?.cancelQuestions();broadcast();};
 $('pause').onclick=()=>{if(!session.engine?.ready)return;release();session.engine.pause(!session.engine.paused);broadcast();};$('retry').onclick=()=>action('start');
 async function save(notify=false){if(!session.engine?.ready||saving||resetting||updating)return false;saving=true;try{await storeSave(session.engine.save());if(notify)session.engine.say('Original adventure saved on Dad’s device.');return true;}catch(error){if(notify)session.engine.say(error.message,5);return false;}finally{saving=false;}}
@@ -125,6 +128,8 @@ function ui(){
  const s=session.state,host=session.role==='dad',online=host||session.connected&&performance.now()-session.lastState<4000;
  $('pause').textContent=s?.paused?'Resume':'Pause';$('pause').disabled=!s?.ready||!!s?.question;$('save').disabled=!s?.ready;
  $('questions').disabled=!s?.active||!!s?.question||s?.dadDead;
+ rewardButton.textContent='Reward: '+(TEAM_REWARDS[s?.rewardChoice]?.name||'Animal powers')+' ↻';
+ rewardButton.disabled=!host||!s?.active||s?.paused||resetting||updating;
  $('again').disabled=$('retry').disabled=!!s?.question;
  for(const id of ['attack','jump'])$(id).disabled=!online||!s?.active||s?.paused;
  $('heal').disabled=!online||!s?.active||s.paused||s.healCooldown>0;$('transform').disabled=!online||!s?.active||s.paused||s.transformCooldown>0;
@@ -139,7 +144,7 @@ function ui(){
  animalButton.title='Tap to choose the next animal. Questions unlock 45 seconds of power.';
  $('attack').querySelector('small').textContent=power?animal.melee:'ATTACK';
  $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
- $('hint').textContent=power?'Attack up close. Use your special to hit a group!':s?.question?'Question time on JJ’s tablet.':host?'Questions unlock six animal powers.':'Choose an animal. Dad starts questions for powers.';
+ $('hint').textContent=power?'Attack up close. Use your special to hit a group!':s?.question?'Question time on JJ’s tablet.':host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
  $('cancel-questions').hidden=!host;
  const question=s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();

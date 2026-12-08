@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {NativeEngine,validateState,prepareFamilyState} from '../dist/turtles/native-engine.js';
 import {ANIMALS} from '../dist/turtles/animals.js';
-import {ROM_SHA256,word,put,stateBlock,findMemory,readWorld,queueCompanionHit,rasterSprite,turtlePalette,turtlePieces} from '../dist/turtles/native-memory.js';
+import {ROM_SHA256,word,put,stateBlock,findMemory,readWorld,queueCompanionHit,queuePlayerHit,rasterSprite,turtlePalette,turtlePieces} from '../dist/turtles/native-memory.js';
 const start=new Uint8Array(readFileSync(new URL('../dist/turtles/assets/family-start.bin',import.meta.url)));
 const rom=new Uint8Array(readFileSync(new URL('../dist/turtles/turtles-in-time.sfc',import.meta.url)));
 function fixture(){const r=stateBlock(start,'RAM',131072).slice();put(r,0x32,6);put(r,0x70,10);put(r,0x6a,0);put(r,0x1870,0);for(let s=0x8d0;s<0xcc0;s+=0x70)r.fill(0,s,s+0x70);return r;}
@@ -152,4 +152,70 @@ test('failed reset download preserves the current adventure and releases the res
  t.mock.method(globalThis,'fetch',async()=>({ok:false}));
  await assert.rejects(e.reset(),/Could not load a fresh game/);
  assert.equal(word(r,0x82),5);assert.equal(e.powers.jj,20);assert.equal(e.resetting,false);assert.equal(e.paused,false);
+});
+
+test('Dad moving right pulls both connected children forward without changing their lanes or health',()=>{
+ const {e,r}=engine();put(r,0x408,190);put(r,0x478,20);put(r,0x47c,150);e.michelle.x=10;e.michelle.y=180;
+ e.input('dad',{x:1,y:0});e.input('jj',{x:-1,y:0});e.input('michelle',{x:-1,y:0});e.step(.05);
+ assert.equal(e.world.jj.x,150);assert.equal(word(r,0x478),150);assert.equal(e.michelle.x,138);assert.equal(e.world.jj.y,150);assert.equal(e.michelle.y,180);
+ assert.equal(e.michelle.hp,64);put(r,0x478,20);e.michelle.x=10;e.inputs.dad.at=-1000;e.step(.05);assert.equal(word(r,0x478),20);assert.equal(e.michelle.x,10,'stale right input cannot drag anyone');
+ e.input('dad',{x:1,y:0});e.pause(true);e.step(.05);assert.equal(word(r,0x478),20);assert.equal(e.michelle.x,10);
+});
+
+test('Michelle reaches the full upper street independently of Dad and keeps normal up/down movement',()=>{
+ const {e,r}=engine();put(r,0x40c,212);e.michelle.y=200;
+ for(let i=0;i<60;i++){e.input('michelle',{x:0,y:-1});e.step(.05);}
+ assert.equal(e.michelle.y,144);assert.equal(word(r,0x40c),212);
+ for(let i=0;i<60;i++){e.input('michelle',{x:0,y:1});e.step(.05);}
+ assert.equal(e.michelle.y,212);
+});
+
+test('full-team health is earned once after both answers and never changes lives',()=>{
+ const {e,r}=engine();put(r,0x44a,8);put(r,0x4ba,12);put(r,0x1aa0,19);e.michelle.hp=4;e.world=readWorld(r);
+ assert.equal(e.action('jj','reward'),false);assert.equal(e.action('dad','reward'),true);assert.equal(e.rewardChoice,'heal');
+ e.startQuestions();assert.match(e.questions.snapshot().prompt,/health/);e.questionAction('dad','next',e.questions.token());
+ const q=e.questions.round.questions[0];e.questionAction('dad','answer',e.questions.token(),q.choices.indexOf(q.answer));e.questionAction('dad','next',e.questions.token());
+ assert.equal(word(r,0x44a),8);assert.equal(e.michelle.hp,4);
+ const m=e.questions.round.questions[1];e.questionAction('dad','answer',e.questions.token(),m.choices.indexOf(m.answer));const token=e.questions.token();e.questionAction('dad','next',token);
+ assert.deepEqual([word(r,0x44a),word(r,0x4ba),e.michelle.hp],[48,80,64]);assert.equal(word(r,0x1aa0),19);assert.equal(e.questionAction('dad','next',token),false);assert.deepEqual(e.powers,{jj:0,michelle:0});
+});
+
+test('ambush reward creates exactly 50 attackers without taking native enemy slots; retries and cancel grant nothing',()=>{
+ const {e,r}=engine();e.rewardChoice='ambush';e.startQuestions();assert.match(e.questions.snapshot().prompt,/50 Foot Soldiers/);e.cancelQuestions();assert.equal(e.ambush.remaining,0);
+ const native=r.slice(0x8d0,0xcc0);finishQuestions(e);assert.equal(e.ambush.remaining,50);assert.equal(new Set(e.ambush.units.map(v=>v.id)).size,50);assert.deepEqual(r.slice(0x8d0,0xcc0),native);
+ assert.equal(e.startQuestions(),false,'cannot stack an unfinished ambush');
+ e.pause(true);const units=JSON.stringify(e.ambush.units);e.step(.05);assert.equal(JSON.stringify(e.ambush.units),units);e.pause(false);
+ for(let i=0;i<100;i++)e.step(.05);assert.ok(e.ambush.targets.length>20,'the whole swarm enters');
+ for(const t of e.ambush.targets)e.hitEnemy(t,{...t,face:1},99);
+ for(let i=0;i<200&&e.ambush.remaining;i++){e.step(.05);for(const t of e.ambush.targets)e.hitEnemy(t,{...t,face:1},99);}
+ e.step(.05);assert.equal(e.ambush.remaining,0);assert.match(e.notice,/50 Foot Soldiers defeated/);
+});
+
+test('ordinary weapons, animal melee, fire, lasers and stomps can defeat ambush soldiers',()=>{
+ for(const role of ['dad','jj','michelle']){
+  const {e,r}=engine();e.ambush.start(e.world);const t=e.ambush.units[0];Object.assign(t,{x:130,y:180,delay:0});
+  if(role==='michelle'){Object.assign(e.michelle,{x:110,y:180,attack:.17,hit:false,dx:0,dy:0});}
+  else{const slot=role==='dad'?0x400:0x470,weapon=role==='dad'?0x5c0:0x6a0;put(r,slot+8,110);put(r,slot+12,180);put(r,slot+4,0);put(r,weapon+8,140);put(r,weapon+12,180);put(r,weapon+16,-16);put(r,weapon+0x18,24);put(r,weapon+0x44,1);put(r,weapon+0x48,5<<8);}
+  e.step(.02);assert.ok(t.hp<12,role+' regular attack damages soldiers');
+ }
+ for(const id of Object.keys(ANIMALS)){
+  const {e}=engine();e.ambush.start(e.world);const t=e.ambush.units[0];Object.assign(t,{x:130,y:180,delay:0});Object.assign(e.michelle,{x:110,y:180});e.animalForms.michelle=id;e.powers.michelle=45;
+  assert.equal(e.action('michelle','attack'),true);assert.ok(t.hp<12);
+  t.hp=12;t.hit=0;t.x=200;assert.equal(e.action('michelle','power'),true);assert.ok(t.hp<12,id+' special damages the storm');
+  t.hp=12;t.hit=0;t.x=120;e.step(.05);assert.equal(t.hp,0,id+' stomp defeats a soldier');
+ }
+});
+
+test('ambush punches use native damage and protect jumping, powered, invulnerable and disconnected players',()=>{
+ const {e,r}=engine();put(r,0x408,110);put(r,0x40c,180);put(r,0x46e,0);e.world=readWorld(r);e.ambush.start(e.world);
+ Object.assign(e.ambush.units[0],{x:125,y:180,delay:0});e.step(.01);assert.equal(word(r,0x44a),48,'native loop applies damage later');assert.equal(word(r,0x44e),1);assert.equal(word(r,0x456),4);
+ put(r,0x44e,0);put(r,0x46e,20);assert.equal(queuePlayerHit(r,0x400,{x:125}),false);put(r,0x46e,0);put(r,0x410,-30);assert.equal(queuePlayerHit(r,0x400,{x:125}),false);
+ const hp=e.michelle.hp;e.connect('michelle',false);Object.assign(e.ambush.units[1],{x:e.michelle.x+5,y:e.michelle.y,delay:0});e.step(.05);assert.equal(e.michelle.hp,hp);
+});
+
+test('ambushes clear across stages and restores; healing waits for native respawn',async()=>{
+ const {e,r}=engine();e.ambush.start(e.world);put(r,0x82,1);e.step(.01);assert.equal(e.ambush.remaining,0);
+ e.ambush.start(e.world);await e.restoreFamily();assert.equal(e.ambush.remaining,0);
+ put(r,0x4ba,0);e.world=readWorld(r);e.healTeam();assert.equal(word(r,0x4ba),0);assert.equal(e.pendingHeal.jj,true);
+ put(r,0x4ba,20);e.step(.01);assert.equal(word(r,0x4ba),80);assert.equal(e.pendingHeal.jj,undefined);
 });

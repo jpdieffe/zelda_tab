@@ -8,6 +8,28 @@ export const romOffset=a=>(a>>>16)*0x8000+(a&0x7fff);
 // Zero-based native stage IDs: Sewer Surfin' and Neon Night-Riders.
 // The scenery scrolls underneath riders; their coordinates stay on screen.
 export const ridingStage=level=>level===2||level===7;
+export function companionMinY(world){
+ // Big Apple's street starts at y=144. Never tether Michelle to Dad's lane;
+ // native players can also reveal a higher accessible lane later in a stage.
+ const lanes=[world.dad?.y,world.jj?.y].filter(y=>Number.isFinite(y)&&y>=64&&y<=212);
+ return Math.min(world.level===0?144:110,...lanes);
+}
+export function readWeapon(r,role){
+ const slot=role==='dad'?0x5c0:0x6a0;
+ // Native weapon collision objects have no visible frame. Their priority and
+ // damage become nonzero only during the active part of a sai/sword swing.
+ if(!word(r,slot+0x44)||!r[slot+0x49])return null;
+ return {x:signed(word(r,slot+8)),y:signed(word(r,slot+12)),z:signed(word(r,slot+16)),range:word(r,slot+0x18),damage:r[slot+0x49]};
+}
+export function queuePlayerHit(r,slot,source,damage=4){
+ const w=readWorld(r),p=slot===0x400?w.dad:slot===0x470?w.jj:null;
+ if(!w.active||!p||p.dead||!p.type||p.invulnerable||word(r,slot+0x4e)||word(r,slot+0x5a)||Math.abs(p.z)>12)return false;
+ // Native CODE_00DA33 consumes this ordinary punch collision, including
+ // knockback, death and life loss. No enemy slot or player HP is overwritten.
+ put(r,slot+0x4e,1);put(r,slot+0x4c,word(r,0x8c)===1?0x80:0x40);
+ put(r,slot+0x50,source.x<p.x?0:1);put(r,slot+0x52,0);put(r,slot+0x56,damage);put(r,slot+0x58,0x6a0);
+ return true;
+}
 export function stateBlock(state,name,size){
  const marker=new TextEncoder().encode(name+':'+String(size).padStart(6,'0')+':');
  outer:for(let p=0;p<=state.length-size-marker.length;p++){if(state[p]!==marker[0])continue;for(let i=1;i<marker.length;i++)if(state[p+i]!==marker[i])continue outer;return state.subarray(p+marker.length,p+marker.length+size);}

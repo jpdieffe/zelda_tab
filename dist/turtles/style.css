@@ -36,3 +36,12 @@
 #power-attack[data-effect=laser]{background:#754488;border-color:#efbaff}
 #power-attack[data-effect=lightning]{background:#28577b;border-color:#a5faff}
 #power-attack[data-effect=shockwave]{background:#425873;border-color:#b7dfff}
+button,button *,.controls{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#reward-choice{background:#3c405d;border-color:#b4b1ed}
+@media(max-height:500px) and (orientation:landscape){
+ #game[data-role=dad] .control-hint{max-width:min(430px,48vw);gap:3px;font-size:10px}
+ #game[data-role=dad] #dad-tools{display:grid;grid-template-columns:repeat(4,auto);gap:3px}
+ #game[data-role=dad] #dad-tools button{padding:5px 7px;font-size:10px}
+ #game[data-role=dad] #reward-choice{grid-column:span 2;white-space:nowrap}
+ #game[data-role=dad] .game-version{font-size:10px}
+}
