@@ -249,7 +249,7 @@ test('giant Bullet Bill can finish a real level through its original goal card',
 });
 
 test('save/load restores original Mario progress and companion effects reset separately',()=>{const {e,kids}=boot();const saved=structuredClone(e.snapshot()),p=player(e.nes[0]);e.nes[0].cpu.mem[M.Player_X]+=30;e.restore(saved);e.resetWorld();kids.reset();assert.deepEqual(player(e.nes[0]),p);assert.equal(e.joined,false);assert.equal(kids.shots.length,0);});
-test('curriculum has nonrepeating letters, alternating math/words, ordered 0–10 math answers',()=>{const deck=new QuestionDeck(),letters=new Set();for(let i=0;i<52;i++){const jj=deck.next('jj');if(jj.kind==='letter')letters.add(jj.answer);const q=deck.next('michelle');assert.equal(q.kind,i%2?'word':'math');assert.equal(q.choices.length,i%2?3:11);}assert.equal(letters.size,26);assert.equal(mathFacts().length,132);assert.ok(mathFacts().every(f=>Number(f.answer)>=0&&Number(f.answer)<=10));});
+test('curriculum has nonrepeating letters and math-only Michelle turns with answers 11-20',()=>{const deck=new QuestionDeck(),letters=new Set();for(let i=0;i<52;i++){const jj=deck.next('jj');if(jj.kind==='letter')letters.add(jj.answer);const q=deck.next('michelle');assert.equal(q.kind,'math');assert.equal(q.choices.length,10);}assert.equal(letters.size,26);assert.equal(mathFacts().length,245);assert.ok(mathFacts().every(f=>Number(f.answer)>=11&&Number(f.answer)<=20));});
 test('both children aim across the whole screen, ignoring closer enemies outside every edge and the HUD',()=>{
   const {kids,e}=boot(),p=player(e.nes[0]);
   const target=(x,y)=>({left:p.cameraX+x-5,right:p.cameraX+x+5,top:p.cameraY+y-5,bottom:p.cameraY+y+5});

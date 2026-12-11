@@ -4,21 +4,21 @@ import {QuestionDeck,LearningRound,SIGHT_WORDS,mathFacts} from '../dist/learning
 import {LaserReward,beamEnd,touchesBeam} from '../dist/lasers.js';
 import {ADDR as A,applyHit,applyLaserHit} from '../dist/zelda.js';
 
-test('curriculum has the 23 current agenda words and every math fact stays within 0 through 10',()=>{
+test('curriculum preserves the 23 words and uses positive operands with answers from 11 through 20',()=>{
   assert.equal(SIGHT_WORDS.length,23);assert.equal(SIGHT_WORDS.at(-1),'mother');assert.ok(!SIGHT_WORDS.includes('good'));
-  const facts=mathFacts();assert.equal(facts.length,132);
-  for(const f of facts){assert.ok(f.a>=0&&f.a<=10&&f.b>=0&&f.b<=10);assert.equal(Number(f.answer),f.operator==='+'?f.a+f.b:f.a-f.b);assert.ok(Number(f.answer)>=0&&Number(f.answer)<=10);}
+  const facts=mathFacts();assert.equal(facts.length,245);
+  for(const f of facts){assert.ok(f.a>0&&f.b>0);assert.equal(Number(f.answer),f.operator==='+'?f.a+f.b:f.a-f.b);assert.ok(Number(f.answer)>=11&&Number(f.answer)<=20);}
 });
-test('letters and words have three choices; math shows the complete ordered 0–10 keypad',()=>{
-  const deck=new QuestionDeck(),letters=new Set(),words=new Set();
+test('JJ keeps three choices; Michelle gets only math with the ordered 11-20 keypad',()=>{
+  const deck=new QuestionDeck(),letters=new Set();
   for(let i=0;i<52;i++){
     const jj=deck.next('jj'),m=deck.next('michelle');
     if(jj.kind==='letter')letters.add(jj.answer);
-    assert.equal(m.kind,i%2===0?'math':'word');if(m.kind==='word')words.add(m.answer);
-    for(const q of [jj,m]){assert.equal(q.choices.length,q.kind==='math'?11:3);assert.equal(new Set(q.choices).size,q.choices.length);assert.ok(q.choices.includes(q.answer));assert.ok(q.speech.includes(q.role==='jj'?'JJ':'Michelle'));}
-    if(m.kind==='math')assert.deepEqual(m.choices,Array.from({length:11},(_,n)=>String(n)));
+    assert.equal(m.kind,'math');
+    for(const q of [jj,m]){assert.equal(q.choices.length,q.kind==='math'?10:3);assert.equal(new Set(q.choices).size,q.choices.length);assert.ok(q.choices.includes(q.answer));assert.ok(q.speech.includes(q.role==='jj'?'JJ':'Michelle'));}
+    assert.deepEqual(m.choices,Array.from({length:10},(_,n)=>String(n+11)));
   }
-  assert.equal(letters.size,26);assert.equal(words.size,23);
+  assert.equal(letters.size,26);
 });
 const eligible={playing:true,tablet:true};
 test('JJ gets spoken number recognition for every number from 0 through 10',()=>{
@@ -38,11 +38,11 @@ test('Dad starts both questions on a ready screen only when play and the tablet 
 });
 function begin(quiz){quiz.rewardBag=['laser'];quiz.start(eligible);quiz.advance(quiz.token());}
 function answer(quiz,correct){const r=quiz.round,q=r.questions[r.index],index=q.choices.findIndex(v=>correct?v===q.answer:v!==q.answer);assert.equal(quiz.answer(quiz.token(),index),true);}
-test('the host accepts every math keypad index including 9 and 10, but rejects out-of-range input',()=>{
-  for(let n=0;n<=10;n++){
+test('the host accepts answers 11-20 and rejects out-of-range keypad indices',()=>{
+  for(let n=0;n<10;n++){
     const quiz=new LearningRound();begin(quiz);answer(quiz,true);quiz.advance(quiz.token());
-    quiz.round.questions[1].answer=String(n);
-    assert.equal(quiz.answer(quiz.token(),11),false);assert.equal(quiz.answer(quiz.token(),n),true);assert.equal(quiz.snapshot().correct,true);
+    quiz.round.questions[1].answer=String(n+11);
+    assert.equal(quiz.answer(quiz.token(),10),false);assert.equal(quiz.answer(quiz.token(),n),true);assert.equal(quiz.snapshot().correct,true);
   }
 });
 test('wrong answers require retries without a bonus; stale and repeated messages are rejected',()=>{

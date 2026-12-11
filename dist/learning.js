@@ -2,6 +2,9 @@ import {REWARD_TYPES,rewardAnnouncement} from './reward-types.js?v=20261124-1';
 // Current deck from edu_games/weekly_agendas/heart-words.js: words introduced
 // through October 26, 2026. Keep the curriculum here; no student data is sent.
 export const SIGHT_WORDS=Object.freeze(['a','by','I','as','is','he','be','here','she','the','what','and','love','my','pretty','says','little','new','come','make','baby','father','mother']);
+// Sight-word practice is paused; keep the list and question support for later.
+const MICHELLE_SIGHT_WORDS_ENABLED=false;
+const MATH_ANSWERS=Array.from({length:10},(_,i)=>String(i+11));
 const LETTERS=Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ');
 const NUMBERS=Array.from({length:11},(_,i)=>String(i));
 export function shuffled(items,random=Math.random){
@@ -9,14 +12,15 @@ export function shuffled(items,random=Math.random){
 }
 export function mathFacts(){
   const facts=[];
-  for(let a=0;a<=10;a++)for(let b=0;b<=10;b++){
-    if(a+b<=10)facts.push({a,b,operator:'+',answer:String(a+b)});
-    if(a>=b)facts.push({a,b,operator:'−',answer:String(a-b)});
+  for(let answer=11;answer<=20;answer++){
+    for(let a=1;a<answer;a++)facts.push({a,b:answer-a,operator:'+',answer:String(answer)});
+    // Subtract 1-10, allowing a starting number above 20 to cover every answer.
+    for(let b=1;b<=10;b++)facts.push({a:answer+b,b,operator:'−',answer:String(answer)});
   }
   return facts;
 }
 export class QuestionDeck {
-  constructor(random=Math.random){this.random=random;this.bags={};this.jjTurns=0;this.michelleTurns=0;this.mathTurns=0;}
+  constructor(random=Math.random){this.random=random;this.bags={};this.jjTurns=0;this.michelleTurns=0;}
   take(kind,items){if(!this.bags[kind]?.length)this.bags[kind]=shuffled(items,this.random);return this.bags[kind].pop();}
   choices(answer,pool){return shuffled([answer,...shuffled(pool.filter(v=>v!==answer),this.random).slice(0,2)],this.random);}
   next(role){
@@ -25,12 +29,9 @@ export class QuestionDeck {
       const answer=this.take('letters',LETTERS);
       return {role,kind:'letter',answer,choices:this.choices(answer,LETTERS),prompt:'Listen, then tap the letter.',speech:`JJ, find the letter ${answer}.`};
     }
-    if(this.michelleTurns++%2===0){
-      // Keep zero practice occasional and spaced apart, including zero answers.
-      const zero=this.mathTurns++%10===9;
-      const pool=mathFacts().filter(f=>(f.a===0||f.b===0||f.answer==='0')===zero);
-      const fact=this.take(zero?'mathZero':'mathPositive',pool),{a,b,operator,answer}=fact;
-      return {role,kind:'math',answer,choices:[...NUMBERS],prompt:`${a} ${operator} ${b} = ?`,speech:`Michelle, what is ${a} ${operator==='+'?'plus':'minus'} ${b}?`,...fact};
+    if(!MICHELLE_SIGHT_WORDS_ENABLED||this.michelleTurns++%2===0){
+      const fact=this.take('math',mathFacts()),{a,b,operator,answer}=fact;
+      return {role,kind:'math',answer,choices:[...MATH_ANSWERS],prompt:`${a} ${operator} ${b} = ?`,speech:`Michelle, what is ${a} ${operator==='+'?'plus':'minus'} ${b}?`,...fact};
     }
     const answer=this.take('words',SIGHT_WORDS);
     return {role,kind:'word',answer,choices:this.choices(answer,SIGHT_WORDS),prompt:'Listen, then tap the word.',speech:`Michelle, find the word ${answer}.`};

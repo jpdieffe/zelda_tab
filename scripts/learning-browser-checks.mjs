@@ -69,7 +69,7 @@ export async function learningChecks({dad,jj,michelle,shot}){
   await answer(true);await jj.locator('#quiz-next').click();
   await jj.waitForFunction(()=>document.getElementById('quiz-turn').textContent.startsWith('Michelle'));
   assert.equal(await dad.evaluate(()=>testGame.learning.round.questions[1].kind),'math');
-  assert.deepEqual(await jj.locator('.quiz-choice').allTextContents(),Array.from({length:11},(_,n)=>String(n)));
+  assert.deepEqual(await jj.locator('.quiz-choice').allTextContents(),Array.from({length:10},(_,n)=>String(n+11)));
   assert.ok(await jj.locator('.quiz-choice').evaluateAll(buttons=>buttons.every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.bottom<=innerHeight;})),'Every number is visible and easy to tap');
   await shot(jj,'quiz-michelle-math.png');
   assert.ok(await jj.evaluate(()=>questionSpeech.some(text=>text.startsWith('Michelle, what is'))));
@@ -91,8 +91,8 @@ export async function learningChecks({dad,jj,michelle,shot}){
   assert.equal(await dad.evaluate(()=>testGame.learning.token()),savedToken,'Reconnection restores the same pending question');
   await retry();await jj.locator('#quiz-next').click();
   await jj.waitForFunction(()=>document.getElementById('quiz-turn').textContent.startsWith('Michelle'));
-  assert.equal(await dad.evaluate(()=>testGame.learning.round.questions[1].kind),'word');
-  await shot(jj,'quiz-michelle-sight-word.png');
+  assert.equal(await dad.evaluate(()=>testGame.learning.round.questions[1].kind),'math');
+  await shot(jj,'quiz-michelle-next-math.png');
   await answer(true);await jj.locator('#quiz-next').click();
   await dad.waitForFunction(()=>testGame.lasers.active);
   assert.deepEqual(await dad.evaluate(()=>({roles:testGame.lasers.roles,giant:testGame.lasers.giant})),{roles:['michelle'],giant:false});
