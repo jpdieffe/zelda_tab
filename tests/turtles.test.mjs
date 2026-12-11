@@ -12,6 +12,21 @@ function fixture(){const r=stateBlock(start,'RAM',131072).slice();put(r,0x32,6);
 function enemy(r,{x=140,y=180,z=0}={}){const slot=0x8d0;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,x);put(r,slot+12,y);put(r,slot+16,z);put(r,slot+0x4a,16);return readWorld(r).enemies[0];}
 function engine(){const e=new NativeEngine(null,null),r=fixture(),events=[];e.ramPointer=0;e.ready=true;e.gm={Module:{HEAPU8:r},simulateInput:(...args)=>events.push(args),toggleMainLoop:value=>events.push(['loop',value])};e.captureEnemies=()=>{};e.world=readWorld(r);e.connect('jj',true);e.connect('michelle',true);return {e,r,events};}
 
+test('both children walk only while moving; body attacks pause, recover and clear with power expiry',()=>{
+ for(const role of ['jj','michelle']){
+  const {e}=engine();e.powers[role]=45;e.animalForms[role]='gorilla';assert.equal(e.animalPose(role).kind,'idle');e.input(role,{x:1,y:0});e.step(.05);assert.equal(e.animalPose(role).kind,'walk');assert.ok(e.animalPose(role).walk>0);
+  e.input(role,{x:0,y:0});e.step(.05);assert.equal(e.animalPose(role).kind,'idle');assert.equal(e.action(role,'attack'),true);assert.equal(e.animalPose(role).kind,'melee');assert.equal(e.action(role,'power'),false);
+  const elapsed=e.animalPose(role).elapsed;e.pause(true);e.step(.05);assert.equal(e.animalPose(role).elapsed,elapsed);e.pause(false);e.stepPowers(1);assert.equal(e.animalPose(role).kind,'idle');assert.equal(e.action(role,'power'),true);assert.equal(e.animalPose(role).kind,'special');e.powers[role]=.01;e.stepPowers(.02);assert.equal(e.animalAttacks[role],null);
+ }
+});
+
+test('all special attacks wait for the animated strike before queueing native damage',()=>{
+ for(const id of Object.keys(ANIMALS)){
+  const {e,r}=engine();e.powers.michelle=45;e.animalForms.michelle=id;e.michelle.x=20;e.michelle.y=200;const target=enemy(r,{x:225,y:145});e.world=readWorld(r);e.action('michelle','power');const f=e.effects.at(-1);
+  f.left=f.duration-f.contact+.01;e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0,id+' wind-up is harmless');f.left=f.duration-f.contact-.01;e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),1,id+' strike causes native damage');assert.equal(f.soundPlayed,true);
+ }
+});
+
 test('level selection validates IDs, embeds the stage before native loading, clears temporary combat and retains connected children',async()=>{
  const {e,r}=engine(),fetch=globalThis.fetch;let loads=0;
  e.powers.jj=20;e.ambush.start(e.world);e.bosses.missiles.push({x:100});
@@ -94,7 +109,7 @@ test('both children send full-screen swarms, with cooldowns and native HP owners
  for(const role of ['jj','michelle']){
   const {e,r}=engine();finishQuestions(e);e.animalForms[role]='dragon';const target=enemy(r,{x:230,y:145,z:-40});e.world=readWorld(r);
   assert.equal(e.action(role,'power'),true);const f=e.effects.at(-1);assert.equal(f.type,'swarm');assert.equal(word(r,target.slot+0x4a),16);
-  e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0);f.left=f.duration-.3;e.stepScreenPowers();assert.equal(word(r,target.slot+0x56),16);
+  e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0);f.left=f.duration-.55;e.stepScreenPowers();assert.equal(word(r,target.slot+0x56),16);
   put(r,target.slot+0x46,0);e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0,'each swarm queues each enemy only once');
   assert.equal(e.action(role,'power'),false);e.pause(true);e.powerCooldowns[role]=0;assert.equal(e.action(role,'power'),false);e.pause(false);e.powers[role]=0;assert.equal(e.action(role,'power'),false);
  }
@@ -132,8 +147,8 @@ test('all 18 animals have colorful screen attacks and independently cooled speci
   const {e,r}=engine();e.animalForms.michelle=id;e.powers.michelle=45;e.michelle.x=30;e.michelle.y=180;
   const target=enemy(r,{x:225,y:145});e.world=readWorld(r);
   assert.equal(e.action('michelle','attack'),true);assert.ok(['swarm','crunch','rainbow'].includes(e.effects.at(-1).type));assert.equal(word(r,target.slot+0x46),0);
-  assert.equal(e.action('michelle','attack'),false);assert.equal(e.action('michelle','power'),true);const f=e.effects.at(-1);assert.equal(f.type,'swarm');assert.equal(f.animal,id);
-  f.left=f.duration-.3;e.stepScreenPowers();assert.equal(word(r,target.slot+0x56),ANIMALS[id].damage);
+  assert.equal(e.action('michelle','attack'),false);assert.equal(e.action('michelle','power'),false,'finish the current body animation first');e.stepPowers(1.05);assert.equal(e.action('michelle','power'),true);const f=e.effects.at(-1);assert.equal(f.type,'swarm');assert.equal(f.animal,id);
+  f.left=f.duration-.55;e.stepScreenPowers();assert.equal(word(r,target.slot+0x56),ANIMALS[id].damage);
   assert.equal(e.action('michelle','power'),false);assert.equal(new Set(ANIMALS[id].palette).size,3);assert.ok(ANIMALS[id].swarm);
  }
 });
@@ -157,7 +172,7 @@ test('crunch kills across all lanes at jaw closure; rainbow sweeps left to right
   assert.equal(e.action(role,'attack'),false);e.stepScreenPowers();assert.equal(word(r,0x916),0);
   if(id==='unicorn')assert.deepEqual([word(r,0x44a),word(r,0x4ba),e.michelle.hp],[48,80,64]);
   else assert.deepEqual([word(r,0x44a),word(r,0x4ba),e.michelle.hp],[8,12,4]);
-  f.left=f.duration-.4;e.stepScreenPowers();assert.equal(word(r,0x926),16,'lethal damage includes airborne enemies');
+  f.left=f.duration-.7;e.stepScreenPowers();assert.equal(word(r,0x926),16,'lethal damage includes airborne enemies');
   assert.equal(word(r,slot+0x46),id==='trex'?1:0,'rainbow has not reached the far right yet');
   f.left=.25;e.stepScreenPowers();assert.equal(word(r,slot+0x56),100,'full screen hit is lethal even against high HP');
   assert.equal(word(r,slot+0x4a),100,'native death routine still owns HP and stage progression');
@@ -257,7 +272,7 @@ test('ordinary weapons, animal melee, fire, lasers and stomps can defeat ambush 
  for(const id of Object.keys(ANIMALS)){
   const {e}=engine();e.ambush.start(e.world);const t=e.ambush.units[0];Object.assign(t,{x:130,y:180,delay:0});Object.assign(e.michelle,{x:110,y:180});e.animalForms.michelle=id;e.powers.michelle=45;
   assert.equal(e.action('michelle','attack'),true);{const f=e.effects.at(-1);f.left=.1;e.stepScreenPowers();}assert.ok(t.hp<12);
-  t.hp=12;t.hit=0;t.x=200;assert.equal(e.action('michelle','power'),true);e.effects.at(-1).left=1.5;e.stepScreenPowers();assert.ok(t.hp<12,id+' special damages the storm');
+  t.hp=12;t.hit=0;t.x=200;e.stepPowers(1.05);assert.equal(e.action('michelle','power'),true);e.effects.at(-1).left=1.5;e.stepScreenPowers();assert.ok(t.hp<12,id+' special damages the storm');
   t.hp=12;t.hit=0;t.x=120;e.step(.05);assert.equal(t.hp,0,id+' stomp defeats a soldier');
  }
 });

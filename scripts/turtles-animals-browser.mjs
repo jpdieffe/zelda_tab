@@ -4,10 +4,11 @@ import {serve} from './serve.mjs';
 const server=serve(4203),browser=await chromium.launch({channel:'chrome',headless:true});
 try{
  const page=await browser.newPage({viewport:{width:1536,height:840}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/art-preview',r=>r.fulfill({contentType:'text/html',body:'<body style="margin:0;background:#112332"></body>'}));await page.goto('http://127.0.0.1:4203/art-preview');
+ await page.route('**/art-preview',r=>r.fulfill({contentType:'text/html',body:'<body style="margin:0;background:#112332"></body>'}));await page.goto('http://127.0.0.1:4203/art-preview');await page.evaluate(()=>{const base=document.createElement('base');base.href='/turtles/';document.head.append(base);});
  for(const mode of ['animals','swarms']){
   const stats=await page.evaluate(async mode=>{
    const {drawRampage}=await import('/turtles/rampage-art.js'),{drawScreenPower}=await import('/turtles/screen-powers.js'),{ANIMALS}=await import('/turtles/animals.js');
+   await (await import('/turtles/illustrated-animals.js')).loadAnimalSprites();
    document.body.innerHTML='<canvas id="art" width="1536" height="840"></canvas>';const out=document.getElementById('art').getContext('2d'),hashes=[],counts=[];
    for(const [i,[id,a]]of Object.entries(ANIMALS).entries()){
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=448;const c=canvas.getContext('2d');
