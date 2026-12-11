@@ -21,7 +21,7 @@ test('both children walk only while moving; body attacks pause, recover and clea
 });
 
 test('all special attacks wait for the animated strike before queueing native damage',()=>{
- for(const id of Object.keys(ANIMALS)){
+ for(const id of Object.keys(ANIMALS).filter(id=>!['ninja','cobra'].includes(id))){
   const {e,r}=engine();e.powers.michelle=45;e.animalForms.michelle=id;e.michelle.x=20;e.michelle.y=200;const target=enemy(r,{x:225,y:145});e.world=readWorld(r);e.action('michelle','power');const f=e.effects.at(-1);
   f.left=f.duration-f.contact+.01;e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0,id+' wind-up is harmless');f.left=f.duration-f.contact-.01;e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),1,id+' strike causes native damage');assert.equal(f.soundPlayed,true);
  }
@@ -141,9 +141,9 @@ test('manual animal switching is rejected for all roles before, during and after
  }
 });
 
-test('all 18 animals have colorful screen attacks and independently cooled specials',()=>{
- assert.equal(Object.keys(ANIMALS).length,18);
- for(const id of Object.keys(ANIMALS)){
+test('screen-swarm animals have colorful screen attacks and independently cooled specials',()=>{
+ assert.equal(Object.keys(ANIMALS).length,19);
+ for(const id of Object.keys(ANIMALS).filter(id=>!['ninja','cobra'].includes(id))){
   const {e,r}=engine();e.animalForms.michelle=id;e.powers.michelle=45;e.michelle.x=30;e.michelle.y=180;
   const target=enemy(r,{x:225,y:145});e.world=readWorld(r);
   assert.equal(e.action('michelle','attack'),true);assert.ok(['swarm','crunch','rainbow'].includes(e.effects.at(-1).type));assert.equal(word(r,target.slot+0x46),0);
@@ -155,7 +155,7 @@ test('all 18 animals have colorful screen attacks and independently cooled speci
 
 test('screen swarms reach enemies on both sides, in every lane and in the air',()=>{
  for(const role of ['jj','michelle']){
-  const {e,r}=engine();e.powers[role]=45;e.animalForms[role]='cobra';
+  const {e,r}=engine();e.powers[role]=45;e.animalForms[role]='octopus';
   for(const [i,[x,y,z]]of [[12,145,0],[240,205,-45],[120,175,0]].entries()){const slot=0x8d0+i*0x70;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,x);put(r,slot+12,y);put(r,slot+16,z);put(r,slot+0x4a,32);}
   e.world=readWorld(r);e.action(role,'power');e.effects.at(-1).left=1.8;e.stepScreenPowers();
   for(const target of e.world.enemies)assert.equal(word(r,target.slot+0x56),16);
@@ -269,7 +269,7 @@ test('ordinary weapons, animal melee, fire, lasers and stomps can defeat ambush 
   else{const slot=role==='dad'?0x400:0x470,weapon=role==='dad'?0x5c0:0x6a0;put(r,slot+8,110);put(r,slot+12,180);put(r,slot+4,0);put(r,weapon+8,140);put(r,weapon+12,180);put(r,weapon+16,-16);put(r,weapon+0x18,24);put(r,weapon+0x44,1);put(r,weapon+0x48,5<<8);}
   e.step(.02);assert.ok(t.hp<12,role+' regular attack damages soldiers');
  }
- for(const id of Object.keys(ANIMALS)){
+ for(const id of Object.keys(ANIMALS).filter(id=>!['ninja','cobra'].includes(id))){
   const {e}=engine();e.ambush.start(e.world);const t=e.ambush.units[0];Object.assign(t,{x:130,y:180,delay:0});Object.assign(e.michelle,{x:110,y:180});e.animalForms.michelle=id;e.powers.michelle=45;
   assert.equal(e.action('michelle','attack'),true);{const f=e.effects.at(-1);f.left=.1;e.stepScreenPowers();}assert.ok(t.hp<12);
   t.hp=12;t.hit=0;t.x=200;e.stepPowers(1.05);assert.equal(e.action('michelle','power'),true);e.effects.at(-1).left=1.5;e.stepScreenPowers();assert.ok(t.hp<12,id+' special damages the storm');
@@ -292,12 +292,12 @@ test('ambushes clear across stages and restores; healing waits for native respaw
 });
 
 
-test('both children receive all 18 animals before repeating, without consecutive repeat rewards',()=>{
+test('both children receive all 19 forms before repeating, without consecutive repeat rewards',()=>{
  for(const random of [()=>0,()=>.999999,Math.random]){
   const {e}=engine();e.animalRewards=new AnimalRewards(random);
   for(let cycle=0;cycle<3;cycle++){
    const seen={jj:new Set(),michelle:new Set()};
-   for(let i=0;i<18;i++){
+   for(let i=0;i<Object.keys(ANIMALS).length;i++){
     const previous={...e.animalForms};finishQuestions(e);
     for(const role of ['jj','michelle']){assert.notEqual(e.animalForms[role],previous[role]);seen[role].add(e.animalForms[role]);assert.equal(e.powers[role],45);}
    }

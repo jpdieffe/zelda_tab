@@ -4,8 +4,8 @@ import {existsSync,readFileSync} from 'node:fs';
 import {ANIMALS} from '../dist/turtles/animals.js';
 import {SPRITE_ASSETS} from '../dist/turtles/sprite-assets.js';
 import {animalFrame,attackContact,attackDuration} from '../dist/turtles/animal-animation.js';
-test('every reward has a complete, immutable 18-pose transparent artwork atlas',()=>{
- assert.deepEqual(Object.keys(SPRITE_ASSETS).sort(),Object.keys(ANIMALS).sort());
+test('every illustrated animal has a complete, immutable 18-pose transparent artwork atlas',()=>{
+ assert.deepEqual(Object.keys(SPRITE_ASSETS).sort(),Object.keys(ANIMALS).filter(id=>!ANIMALS[id].native).sort());
  for(const [id,a]of Object.entries(SPRITE_ASSETS)){
   assert.equal(a.frames.length,18,id);assert.match(a.file,/\-[a-f0-9]{12}\.webp$/);
   const path=new URL('../dist/turtles/assets/'+a.file,import.meta.url);assert.ok(existsSync(path));const bytes=readFileSync(path);assert.equal(bytes.toString('ascii',8,12),'WEBP');assert.ok(bytes.length<800000,'tablet-sized compressed asset');

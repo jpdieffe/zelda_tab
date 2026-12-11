@@ -10,7 +10,7 @@ try{
  const report=await page.evaluate(async()=>{
   const {drawRampage}=await import('/turtles/rampage-art.js'),{loadAnimalSprites}=await import('/turtles/illustrated-animals.js'),{ANIMALS}=await import('/turtles/animals.js'),{ATTACK_TIMES}=await import('/turtles/animal-animation.js');await loadAnimalSprites();
   const canvas=document.getElementById('art'),out=canvas.getContext('2d'),report=[];
-  for(const [id,a]of Object.entries(ANIMALS)){
+  for(const [id,a]of Object.entries(ANIMALS).filter(([,a])=>!a.native)){
    const stats={id};for(const kind of ['walk','melee','special']){
     const hashes=[];let elapsed=0;
     for(let frame=0;frame<6;frame++){
@@ -20,7 +20,7 @@ try{
   }
   const began=performance.now();function render(now){
    const t=(now-began)/1000,section=Math.floor(t/3)%4,kind=['idle','walk','melee','special'][section];out.fillStyle='#102331';out.fillRect(0,0,1536,840);
-   for(const [i,[id,a]]of Object.entries(ANIMALS).entries()){
+   for(const [i,[id,a]]of Object.entries(ANIMALS).filter(([,a])=>!a.native).entries()){
     const x=i%6*256,y=Math.floor(i/6)*280;out.fillStyle='#1c3446';out.fillRect(x+4,y+4,248,270);out.fillStyle=a.color;out.font='bold 15px sans-serif';out.fillText(a.name,x+12,y+24);
     out.save();out.translate(x,y+18);out.scale(.5,.5);drawRampage(out,id,{x:128,y:205,z:0,face:1},t,false,false,{kind,walk:t,elapsed:(t%3)%(kind==='special'?1.4:1.15)});out.restore();out.fillStyle='#d7edf5';out.font='12px sans-serif';out.fillText(({idle:'READY',walk:'MOVEMENT',melee:a.melee,special:a.special})[kind],x+12,y+260);
    }requestAnimationFrame(render);

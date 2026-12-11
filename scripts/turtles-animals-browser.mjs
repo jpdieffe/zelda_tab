@@ -10,7 +10,7 @@ try{
    const {drawRampage}=await import('/turtles/rampage-art.js'),{drawScreenPower}=await import('/turtles/screen-powers.js'),{ANIMALS}=await import('/turtles/animals.js');
    await (await import('/turtles/illustrated-animals.js')).loadAnimalSprites();
    document.body.innerHTML='<canvas id="art" width="1536" height="840"></canvas>';const out=document.getElementById('art').getContext('2d'),hashes=[],counts=[];
-   for(const [i,[id,a]]of Object.entries(ANIMALS).entries()){
+   for(const [i,[id,a]]of Object.entries(ANIMALS).filter(([id,a])=>!a.native&&(mode==='animals'||a.effect!=='dash')).entries()){
     const canvas=document.createElement('canvas');canvas.width=512;canvas.height=448;const c=canvas.getContext('2d');
     if(mode==='animals')drawRampage(c,id,{x:128,y:190,z:0,face:1},1.2,false,true);
     else drawScreenPower(c,{type:'swarm',animal:id,duration:2.2,left:1.1},1.1);
@@ -22,9 +22,9 @@ try{
    }
    return {counts,unique:new Set(hashes).size};
   },mode);
-  assert.equal(stats.counts.length,18);assert.equal(stats.unique,18);assert.ok(stats.counts.every(s=>s.colored>2000&&s.colors>7));
+  assert.equal(stats.counts.length,mode==='animals'?18:17);assert.equal(stats.unique,stats.counts.length);assert.ok(stats.counts.every(s=>s.colored>2000&&s.colors>7));
   if(mode==='swarms')assert.ok(stats.counts.every(s=>s.quadrants===4),'every attack covers all four screen quadrants');
-  await page.screenshot({path:'test-results/turtles-'+mode+'-18.png'});console.log('PASS 18 distinct '+mode,stats.counts.map(s=>s.colored));
+  await page.screenshot({path:'test-results/turtles-'+mode+'-18.png'});console.log('PASS distinct '+mode,stats.counts.map(s=>s.colored));
  }
  assert.deepEqual(errors,[]);
 }finally{await browser.close();server.close();}

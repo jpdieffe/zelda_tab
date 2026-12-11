@@ -1,5 +1,6 @@
 // Shared by the host, guest controls and question rewards.
 export const ANIMALS={
+ ninja:{name:'Giant ninja turtle',melee:'ATTACK',special:'',effect:'native',damage:8,cooldown:0,color:'#91ef89',native:true},
  trex:{name:'T-rex',melee:'CRUNCH ALL',altEffect:'crunch',altCooldown:4,special:'FIRE BREATH',effect:'fire',damage:12,cooldown:.55,mouth:[48,63],color:'#ffb34f'},
  unicorn:{name:'Giant unicorn',melee:'RAINBOW WAVE',altEffect:'rainbow',altCooldown:5,special:'RAINBOW LASER',effect:'laser',damage:16,cooldown:.4,mouth:[43,90],color:'#f39aff'},
  dragon:{name:'Dragon',melee:'CLAW SWIPE',special:'DRAGON FIRE',effect:'fire',damage:16,cooldown:.7,mouth:[49,67],color:'#7de0b1'},
@@ -16,7 +17,7 @@ export const ANIMALS={
  sabertooth:{name:"Saber-tooth cat",melee:"CLAW SWIPE",special:"SOLAR FANGS",effect:'swarm',damage:16,cooldown:2.6,mouth:[35,55],color:"#ffbc60",swarm:"fang",palette:["#ffbc60","#ff6a9e","#87f9e5"]},
  wolf:{name:"Moon wolf",melee:"LUNGING BITE",special:"MOON SPIRITS",effect:'swarm',damage:16,cooldown:2.6,mouth:[35,55],color:"#9caeff",swarm:"moon",palette:["#9caeff","#8df5ee","#ffb6eb"]},
  bear:{name:"Honey bear",melee:"PAW SWIPE",special:"HONEY STARS",effect:'swarm',damage:16,cooldown:2.6,mouth:[35,55],color:"#ffce70",swarm:"star",palette:["#ffce70","#ff8ea0","#a1edff"]},
- cobra:{name:"King cobra",melee:"FANG STRIKE",special:"EMERALD COILS",effect:'swarm',damage:16,cooldown:2.6,mouth:[35,55],color:"#78efae",swarm:"serpent",palette:["#78efae","#d5a0ff","#ffe575"]},
+ cobra:{name:"King cobra",melee:"ZIP BITE",special:"CHAIN DASH",effect:'dash',damage:16,cooldown:2.6,mouth:[35,55],color:"#78efae",swarm:"serpent",palette:["#78efae","#d5a0ff","#ffe575"]},
  octopus:{name:"Giant octopus",melee:"TENTACLE WHIP",special:"CORAL BUBBLES",effect:'swarm',damage:16,cooldown:2.6,mouth:[35,55],color:"#f295e0",swarm:"bubble",palette:["#f295e0","#75e7ff","#ffcc7d"]},
 };
 for(const [id,[swarm,palette]]of Object.entries({"trex":["fang",["#ff693d","#ffe761","#ff78d1"]],"unicorn":["star",["#ff8ed4","#9cf3ff","#d5a2ff"]],"dragon":["serpent",["#55ecb5","#ffc26e","#f979de"]],"tiger":["bolt",["#73f1ff","#ffe77a","#e68cff"]],"phoenix":["wing",["#ff795c","#ffdf7a","#ff7aca"]],"gorilla":["gem",["#81cbff","#b4a1ff","#ffcd7f"]]})){Object.assign(ANIMALS[id],{swarm,palette,cooldown:2.6});}
