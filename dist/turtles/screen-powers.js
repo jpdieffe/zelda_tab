@@ -1,3 +1,4 @@
+import {drawSwarm} from './swarm-art.js';
 // Effects use the original game's 256 x 224 coordinates.
 export function beamEnd(from,target,face){
  const x=face<0?Math.min(-32,from.x-150):Math.max(288,from.x+150),run=Math.max(48,target?(target.x-from.x)*face:150);
@@ -6,11 +7,13 @@ export function beamEnd(from,target,face){
 }
 export function screenPowerReach(effect){
  const elapsed=effect.duration-effect.left;
+ if(effect.type==='swarm')return elapsed>=.18?256:-Infinity;
  if(effect.type==='crunch')return elapsed>=.36?288:-Infinity;
  if(effect.type==='rainbow')return Math.min(288,-32+320*Math.max(0,elapsed-.08)/.95);
  return -Infinity;
 }
 export function drawScreenPower(c,f,time){
+ drawSwarm(c,f);if(f.type==='swarm')return;
  const elapsed=f.duration-f.left,reach=screenPowerReach(f);
  c.save();c.scale(2,2);c.beginPath();c.rect(0,32,256,179);c.clip();
  const poly=(points,fill,stroke='#392b38')=>{c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=2;c.stroke();};

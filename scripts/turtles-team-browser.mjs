@@ -37,9 +37,13 @@ try{
  await page.locator('#reward-choice').click();await page.locator('#reward-choice').filter({hasText:'Full-team health'}).waitFor();await earn();
  const health=await page.evaluate(()=>{const e=window.__turtles.engine;return [e.ram[0x44a],e.ram[0x4ba],e.michelle.hp];});assert.deepEqual(health,[48,80,64]);console.log('PASS earned full-team health in the real game');
  await page.locator('#reward-choice').click();await page.locator('#reward-choice').filter({hasText:'50-enemy ambush'}).waitFor();await earn();assert.equal(await page.evaluate(()=>window.__turtles.engine.ambush.remaining),50);
- await page.waitForFunction(()=>window.__turtles.engine.ambush.targets.length>=20,null,{timeout:6000});
+ await page.evaluate(()=>{const e=window.__turtles.engine;e.ram[0x46e]=255;e.ram[0x46f]=255;window.waveStart=performance.now();});
+ await page.waitForFunction(()=>window.__turtles.engine.ambush.targets.length>=5,null,{timeout:6000});
+ assert.ok(await page.evaluate(()=>window.__turtles.engine.ambush.units.filter(t=>t.delay>0).length)>40,'most soldiers are still waiting');
+ await page.waitForFunction(()=>window.__turtles.engine.ambush.units.every(t=>t.delay===0),null,{timeout:35000});
+ assert.ok(await page.evaluate(()=>performance.now()-window.waveStart)>=28500,'real arrivals span about 30 seconds');
  await page.screenshot({path:fileURLToPath(new URL('../test-results/turtles-team-ambush.png',import.meta.url))});
- console.log('PASS 50-enemy reward, native sprites and swarm entry');
+ console.log('PASS 50-enemy reward streams from the right over 30 seconds');
  // Isolate one storm soldier to exercise actual SNES sword/sai damage.
  for(const role of ['dad','jj','michelle']){
   await page.evaluate(role=>{

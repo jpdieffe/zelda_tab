@@ -52,13 +52,11 @@ try{
   const label=await dad.evaluate(async role=>{const {ANIMALS}=await import(new URL('animals.js',window.__turtles.engine.constructor.moduleURL||document.querySelector('script[type=module]').src));return ANIMALS[window.__turtles.engine.animalForms[role]].special;},role);
   assert.ok((await page.locator('#power-attack').textContent()).includes(label));
  }
- for(const [page,role]of [[jj,'jj'],[michelle,'michelle']]){
-  const seen=new Set();for(let i=0;i<6;i++){
-   const old=await dad.evaluate(role=>window.__turtles.engine.animalForms[role],role);seen.add(old);await page.locator('#choose-animal').tap();
-   await dad.waitForFunction(({role,old})=>window.__turtles.engine.animalForms[role]!==old,{role,old});
-  }assert.equal(seen.size,6);
- }
- assert.equal(await dad.locator('#choose-animal').isVisible(),false);console.log('PASS both guests select all six animals over their real connections');
+ const assigned=await dad.evaluate(()=>({...window.__turtles.engine.animalForms}));
+ for(const page of [dad,jj,michelle])assert.equal(await page.locator('#choose-animal').count(),0);
+ for(const page of [jj,michelle])await page.evaluate(()=>window.__turtles.connection.send({type:'action',action:'animal'}));
+ await dad.waitForTimeout(250);assert.deepEqual(await dad.evaluate(()=>window.__turtles.engine.animalForms),assigned);
+ console.log('PASS no manual animal controls; stale guest switch commands cannot change random rewards');
  const pad=await jj.locator('#arrows').boundingBox(),buttons=await jj.locator('.actions').boundingBox();assert.ok(Math.abs(pad.x+pad.width/2-590)<2,'JJ arrows centered');assert.ok(buttons.x-pad.x-pad.width<=16,'actions next to arrows');
  await dad.evaluate(()=>{const e=window.__turtles.engine;const put=(a,v)=>{e.ram[a]=v&255;e.ram[a+1]=(v>>8)&255;};put(0x478,78);put(0x47c,190);put(0x480,0);e.michelle.x=180;e.michelle.y=190;});
  await jj.waitForTimeout(200);await shot(jj,'rampage');console.log('PASS synchronized questions, retries, 45-second transformations and centered controls');
@@ -66,14 +64,14 @@ try{
  await dad.evaluate(()=>{window.__turtles.engine.animalForms={jj:'trex',michelle:'unicorn'};});
  await jj.locator('#power-attack').filter({hasText:'FIRE BREATH'}).waitFor();await michelle.locator('#power-attack').filter({hasText:'LASER'}).waitFor();
  for(const [page,role]of [[jj,'jj'],[michelle,'michelle']]){
-  await dad.evaluate(()=>{const e=window.__turtles.engine;e.gm.loadState(window.combatState);e.ram[0x478]=16;e.ram[0x479]=0;e.ram[0x47c]=208;e.ram[0x47d]=0;e.ram[0x480]=e.ram[0x481]=0;e.michelle.x=16;e.michelle.y=208;e.previousWorld=null;e.step(0);});
+  await dad.evaluate(async()=>{const e=window.__turtles.engine;e.pause(true);e.effects=[];await e.gm.loadState(window.combatState);await new Promise(r=>setTimeout(r,250));e.ram[0x478]=16;e.ram[0x479]=0;e.ram[0x47c]=208;e.ram[0x47d]=0;e.ram[0x480]=e.ram[0x481]=0;e.michelle.x=16;e.michelle.y=208;e.previousWorld=null;e.step(0);});
   await dad.waitForFunction(()=>window.__turtles.engine.world.enemies.some(e=>e.slot===window.combatTarget.slot&&e.hp===window.combatTarget.hp&&!e.cooldown&&!e.hit),null,{timeout:5000});
-  await dad.evaluate(role=>{const e=window.__turtles.engine;window.powerTargets=e.world.enemies.map(t=>({slot:t.slot,hp:t.hp}));e.powerCooldowns[role]=0;},role);
+  await dad.evaluate(role=>{const e=window.__turtles.engine;for(const t of e.world.enemies){e.ram[t.slot+8]=180;e.ram[t.slot+9]=0;e.ram[t.slot+12]=170;e.ram[t.slot+13]=0;e.ram[t.slot+16]=e.ram[t.slot+17]=0;}e.step(0);window.powerTargets=e.world.enemies.map(t=>({slot:t.slot,hp:t.hp}));e.powerCooldowns[role]=0;e.powers={jj:45,michelle:45};e.pause(false);},role);
   console.log('Testing power',role);await page.locator('#power-attack').tap();await dad.waitForFunction(()=>{const e=window.__turtles.engine;return window.powerTargets.some(t=>(e.ram[t.slot+0x4a]|e.ram[t.slot+0x4b]<<8)<t.hp);},null,{timeout:5000});
  }
- console.log('PASS lock-on fire and laser cause original enemy damage');
+ console.log('PASS screen swarms cause original enemy damage');
  for(const role of ['jj','michelle']){
-  await dad.evaluate(async role=>{const e=window.__turtles.engine;await e.gm.loadState(window.combatState);await new Promise(resolve=>setTimeout(resolve,250));e.previousWorld=null;const r=e.ram,word=a=>r[a]|r[a+1]<<8,put=(a,v)=>{r[a]=v&255;r[a+1]=(v>>8)&255;};let slot=0x8d0;while(slot<0xcc0&&(!word(slot+0x14)||!word(slot+0x4a)))slot+=0x70;window.stompTarget=slot;const x=word(slot+8),y=word(slot+12);put(slot+16,0);put(0x478,role==='jj'?x:16);put(0x47c,role==='jj'?y:208);put(0x480,0);e.michelle.x=role==='michelle'?x:16;e.michelle.y=role==='michelle'?y:208;e.michelle.z=0;e.michelle.jump=0;e.step(.001);},role);
+  await dad.evaluate(async role=>{const e=window.__turtles.engine;e.pause(true);e.effects=[];await e.gm.loadState(window.combatState);await new Promise(resolve=>setTimeout(resolve,250));e.previousWorld=null;const r=e.ram,word=a=>r[a]|r[a+1]<<8,put=(a,v)=>{r[a]=v&255;r[a+1]=(v>>8)&255;};let slot=0x8d0;while(slot<0xcc0&&(!word(slot+0x14)||!word(slot+0x4a)))slot+=0x70;window.stompTarget=slot;const x=word(slot+8),y=word(slot+12);put(slot+16,0);put(0x478,role==='jj'?x:16);put(0x47c,role==='jj'?y:208);put(0x480,0);e.michelle.x=role==='michelle'?x:16;e.michelle.y=role==='michelle'?y:208;e.michelle.z=0;e.michelle.jump=0;e.powers={jj:45,michelle:45};e.pause(false);e.step(.001);},role);
   await dad.waitForFunction(()=>{const r=window.__turtles.engine.ram,s=window.stompTarget;return (r[s+0x4a]|r[s+0x4b]<<8)===0;},null,{timeout:5000});
  }
  console.log('PASS both giants stomp original enemies to defeat');

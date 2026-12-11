@@ -53,7 +53,17 @@ export function readWorld(r){
  const enemies=[];
  for(let slot=0x8d0;slot<0xcc0;slot+=0x70){
   const e=readPlayer(r,slot);e.priority=word(r,slot+0x44);e.hit=word(r,slot+0x46);e.cooldown=word(r,slot+0x5a);
-  if(!e.type||!e.frame||!e.hp||e.hp>0x7fff||e.x< -32||e.x>288||e.y<40||e.y>256)continue;
+  // Rat King owns the HP; his linked boat owns the collision receiver.
+  // Do not expose the hull as another independently damageable enemy.
+  if(e.type===0x14c)continue;
+  if(e.type===0x14a){
+   const hull=word(r,slot+0x40);
+   if(hull===slot+0x3f0&&word(r,hull+0x14)===0x14c&&word(r,hull+0x40)===slot){
+    const boat=readPlayer(r,hull);e.boss=true;e.hitSlot=hull;e.x=boat.x;e.y=boat.y;e.z=boat.z;e.frame||=boat.frame;
+    e.hit=word(r,hull+0x46)||word(r,0x19f8);e.cooldown=Math.max(e.cooldown,word(r,hull+0x5a));
+   }
+  }
+  if(!e.type||(!e.frame&&!e.boss)||!e.hp||e.hp>0x7fff||e.x< -32||e.x>288||e.y<40||e.y>256)continue;
   enemies.push(e);
  }
  return {active,mode,event,level:word(r,0x82),cameraX:word(r,0x17a0),cameraY:word(r,0x17b0),dad:readPlayer(r,0x400),jj:readPlayer(r,0x470),enemies};
@@ -61,12 +71,14 @@ export function readWorld(r){
 export function queueCompanionHit(r,target,source,damage=4){
  const world=readWorld(r),e=world.enemies.find(e=>e.slot===target.slot&&e.type===target.type);
  if(!world.active||!e||e.hit||e.cooldown||!Number.isFinite(source.x)||!Number.isFinite(source.y)||Math.abs(e.x-source.x)>48||Math.abs(e.y-source.y)>18||Math.abs(e.z-(source.z||0))>30)return false;
+ if(e.type===0x14a&&(!e.hitSlot||![4,7].includes(e.state)))return false;
+ const slot=e.hitSlot||e.slot;
  // CODE_038277 consumes the queued collision. The enemy's own reaction then
  // calls CODE_048572: native damage, death animation, drops and room counts.
- put(r,e.slot+0x46,1);put(r,e.slot+0x4e,1);put(r,e.slot+0x4c,0);
- put(r,e.slot+0x50,source.face<0?1:0);put(r,e.slot+0x52,0);
+ put(r,slot+0x46,1);put(r,slot+0x4e,1);put(r,slot+0x4c,0);
+ put(r,slot+0x50,source.face<0?1:0);put(r,slot+0x52,0);
  // CODE_0485A0 subtracts $56 from HP, preserving native deaths and room counts.
- put(r,e.slot+0x56,Number.isFinite(damage)?Math.max(1,Math.min(0x7fff,Math.floor(damage))):4);put(r,e.slot+0x58,0x6a0);put(r,e.slot+0x6e,0x6a0);
+ put(r,slot+0x56,Number.isFinite(damage)?Math.max(1,Math.min(e.boss?16:0x7fff,Math.floor(damage))):4);put(r,slot+0x58,0x6a0);put(r,slot+0x6e,0x6a0);
  return true;
 }
 export function rgb(color){return [(color&31)*255/31,((color>>5)&31)*255/31,((color>>10)&31)*255/31,255];}

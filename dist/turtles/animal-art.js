@@ -1,6 +1,8 @@
 // Hand-drawn arcade silhouettes. Art lives in the module graph so every device
 // receives the matching sprites and animation code with its release.
+import {drawExtraAnimal} from './extra-animal-art.js';
 export function drawAnimal(c,id,time,firing,attacking){
+ if(!['dragon','tiger','phoenix','gorilla'].includes(id)){drawExtraAnimal(c,id,time,attacking);return;}
  const ink='#152338',step=Math.round(Math.sin(time*10)*3),flap=Math.round(Math.sin(time*7)*12);
  const poly=(color,pts,outline=true)=>{c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();if(outline){c.strokeStyle=ink;c.lineWidth=4;c.lineJoin='round';c.stroke();}c.fillStyle=color;c.fill();};
  const box=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};

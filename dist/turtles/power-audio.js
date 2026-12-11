@@ -9,7 +9,9 @@ export function playPowerSound(mixer,kind){
   osc.connect(gain);gain.connect(mixer.gain);osc.start(start);osc.stop(start+duration+.02);
   osc.onended=()=>{osc.disconnect();gain.disconnect();};
  };
- if(kind==='rainbow'){
+ if(kind==='swarm'){
+  for(let i=0;i<12;i++)tone(i*.08,220*2**((i%7)/7),660*2**((i%5)/5),.28,'triangle',.055);
+ }else if(kind==='rainbow'){
   tone(0,180,1800,.95,'sine',.13);
   for(const [i,hz]of [523.25,659.25,783.99,1046.5,1318.51,1567.98,2093].entries())tone(.05+i*.105,hz,hz*1.006,.48,'triangle',.12);
   for(const hz of [523.25,659.25,783.99,1046.5])tone(.8,hz,hz, .6,'sine',.07);

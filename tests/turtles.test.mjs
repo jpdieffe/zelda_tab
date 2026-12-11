@@ -78,11 +78,13 @@ test('giant contact queues lethal native damage, without writing enemy HP or hit
  }
  const {e,r}=engine();finishQuestions(e);enemy(r,{x:140,y:130});e.michelle.x=140;e.michelle.y=190;put(r,0x478,140);put(r,0x47c,190);e.step(.05);assert.equal(word(r,0x916),0);
 });
-test('lock-on fire and laser hit distant enemies, respect cooldown and cannot run paused or expired',()=>{
+test('both children send full-screen swarms, with cooldowns and native HP ownership preserved',()=>{
  for(const role of ['jj','michelle']){
-  const {e,r}=engine();finishQuestions(e);e.animalForms={jj:'trex',michelle:'unicorn'};const target=enemy(r,{x:220,y:180,z:-40});e.world=readWorld(r);e.michelle.x=20;put(r,0x478,20);
-  assert.equal(e.action(role,'power'),true);assert.equal(word(r,target.slot+0x56),role==='jj'?12:16);assert.equal(word(r,target.slot+0x4a),16);assert.equal(e.effects.at(-1).type,role==='jj'?'fire':'laser');assert.equal(e.action(role,'power'),false);
-  e.pause(true);e.powerCooldowns[role]=0;assert.equal(e.action(role,'power'),false);e.pause(false);e.powers[role]=0;assert.equal(e.action(role,'power'),false);
+  const {e,r}=engine();finishQuestions(e);e.animalForms[role]='dragon';const target=enemy(r,{x:230,y:145,z:-40});e.world=readWorld(r);
+  assert.equal(e.action(role,'power'),true);const f=e.effects.at(-1);assert.equal(f.type,'swarm');assert.equal(word(r,target.slot+0x4a),16);
+  e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0);f.left=f.duration-.3;e.stepScreenPowers();assert.equal(word(r,target.slot+0x56),16);
+  put(r,target.slot+0x46,0);e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0,'each swarm queues each enemy only once');
+  assert.equal(e.action(role,'power'),false);e.pause(true);e.powerCooldowns[role]=0;assert.equal(e.action(role,'power'),false);e.pause(false);e.powers[role]=0;assert.equal(e.action(role,'power'),false);
  }
 });
 
@@ -103,38 +105,34 @@ test('ordinary scrolling still follows the scene and stage transitions clear old
  assert.equal(e.michelle.attack,0);assert.equal(e.michelle.jump,0);assert.equal(e.michelle.z,0);assert.ok(e.powers.michelle>24);
 });
 
-test('both children can choose every animal; changing animals cannot extend rewards or bypass cooldowns',()=>{
- const {e}=engine();for(const role of ['jj','michelle']){
-  const seen=new Set();e.powers[role]=12;e.powerCooldowns[role]=.5;
-  for(let i=0;i<Object.keys(ANIMALS).length;i++){seen.add(e.animalForms[role]);assert.equal(e.action(role,'animal'),true);}
-  assert.equal(seen.size,6);assert.equal(e.powers[role],12);assert.equal(e.powerCooldowns[role],.5);
+test('manual animal switching is rejected for all roles before, during and after rewards',()=>{
+ const {e}=engine();for(const phase of ['before','powered','questions']){
+  if(phase==='powered')finishQuestions(e);if(phase==='questions')e.startQuestions();
+  const before={...e.animalForms},powers={...e.powers};
+  for(const role of ['dad','jj','michelle'])assert.equal(e.action(role,'animal'),false);
+  assert.deepEqual(e.animalForms,before);assert.deepEqual(e.powers,powers);
  }
- assert.equal(e.action('dad','animal'),false);e.startQuestions();const before={...e.animalForms};assert.equal(e.action('jj','animal'),false);assert.deepEqual(e.animalForms,before);
- for(const role of ['jj','michelle']){assert.ok(e.questions.snapshot().prompt.includes(ANIMALS[e.questions.round.forms[role]].name));assert.notEqual(e.questions.round.forms[role],before[role]);}
 });
 
-test('animal close attacks and specials have independent effects, ranges and cooldowns',()=>{
+test('all 18 animals have colorful screen attacks and independently cooled specials',()=>{
+ assert.equal(Object.keys(ANIMALS).length,18);
  for(const id of Object.keys(ANIMALS)){
   const {e,r}=engine();e.animalForms.michelle=id;e.powers.michelle=45;e.michelle.x=30;e.michelle.y=180;
-  const target=enemy(r,{x:200,y:180});e.world=readWorld(r);
-  assert.equal(e.action('michelle','attack'),true);assert.equal(e.effects.at(-1).type,ANIMALS[id].altEffect||'melee');assert.equal(word(r,target.slot+0x46),0,'close swings and the opening cinematic do not hit distant enemies');
-  assert.equal(e.action('michelle','attack'),false);assert.equal(e.action('michelle','power'),true);assert.equal(e.effects.at(-1).type,ANIMALS[id].effect);
-  assert.equal(word(r,target.slot+0x56),id==='gorilla'?0:ANIMALS[id].damage);
-  assert.equal(e.action('michelle','power'),false);
+  const target=enemy(r,{x:225,y:145});e.world=readWorld(r);
+  assert.equal(e.action('michelle','attack'),true);assert.ok(['swarm','crunch','rainbow'].includes(e.effects.at(-1).type));assert.equal(word(r,target.slot+0x46),0);
+  assert.equal(e.action('michelle','attack'),false);assert.equal(e.action('michelle','power'),true);const f=e.effects.at(-1);assert.equal(f.type,'swarm');assert.equal(f.animal,id);
+  f.left=f.duration-.3;e.stepScreenPowers();assert.equal(word(r,target.slot+0x56),ANIMALS[id].damage);
+  assert.equal(e.action('michelle','power'),false);assert.equal(new Set(ANIMALS[id].palette).size,3);assert.ok(ANIMALS[id].swarm);
  }
 });
 
-test('fire and laser extend past a close target in either direction and pierce its lane',()=>{
- for(const id of ['trex','unicorn','dragon'])for(const face of [-1,1]){
-  const {e,r}=engine();e.animalForms.michelle=id;e.powers.michelle=45;Object.assign(e.michelle,{x:128,y:180,face});
-  enemy(r,{x:128+face*20});
-  for(const [i,y]of [180,210].entries()){const slot=0x940+i*0x70;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,128+face*100);put(r,slot+12,y);put(r,slot+0x4a,32);}
-  e.world=readWorld(r);e.action('michelle','power');const f=e.effects.at(-1);
-  assert.ok(face===1?f.to.x>=288:f.to.x<=-32);assert.ok((f.to.x-f.from.x)*face>=150,'beam never folds backward toward a close enemy');
-  assert.equal(word(r,0x916),1);assert.equal(word(r,0x986),1,'pierces enemy behind the first');assert.equal(word(r,0x9f6),0,'other lane is safe');
+test('screen swarms reach enemies on both sides, in every lane and in the air',()=>{
+ for(const role of ['jj','michelle']){
+  const {e,r}=engine();e.powers[role]=45;e.animalForms[role]='cobra';
+  for(const [i,[x,y,z]]of [[12,145,0],[240,205,-45],[120,175,0]].entries()){const slot=0x8d0+i*0x70;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,x);put(r,slot+12,y);put(r,slot+16,z);put(r,slot+0x4a,32);}
+  e.world=readWorld(r);e.action(role,'power');e.effects.at(-1).left=1.8;e.stepScreenPowers();
+  for(const target of e.world.enemies)assert.equal(word(r,target.slot+0x56),16);
  }
- assert.deepEqual(beamEnd({x:100,y:80},null,1),{x:288,y:80});
- for(const face of [-1,1]){const from={x:face===1?294:-38,y:100};assert.ok((beamEnd(from,null,face).x-from.x)*face>=150,'even an offscreen muzzle keeps firing forward');}
 });
 
 test('crunch kills across all lanes at jaw closure; rainbow sweeps left to right and heals the entire team',()=>{
@@ -171,12 +169,10 @@ test('screen powers kill active ambush soldiers but do not erase soldiers waitin
  e.action('michelle','attack');e.effects.at(-1).left=.1;e.stepScreenPowers();assert.equal(e.ambush.remaining,10);
 });
 
-test('chain lightning hits at most three enemies; shockwave stays local',()=>{
- for(const id of ['tiger','gorilla']){
-  const {e,r}=engine();e.animalForms.michelle=id;e.powers.michelle=45;e.michelle.x=30;e.michelle.y=180;
-  for(let i=0;i<4;i++){const slot=0x8d0+i*0x70;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,50+i*60);put(r,slot+12,180);put(r,slot+0x4a,40);}
-  e.world=readWorld(r);e.action('michelle','power');assert.deepEqual(e.world.enemies.map(t=>word(r,t.slot+0x46)),id==='tiger'?[1,1,1,0]:[1,1,0,0]);
- }
+test('swarm damage waits for enemy recovery and never reaches future ambush arrivals',()=>{
+ const {e,r}=engine();e.powers.jj=45;e.animalForms.jj='octopus';const target=enemy(r,{x:160});put(r,target.slot+0x5a,5);e.world=readWorld(r);e.ambush.start(e.world);
+ e.action('jj','power');const f=e.effects.at(-1);f.left=1.5;e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),0);
+ put(r,target.slot+0x5a,0);e.stepScreenPowers();assert.equal(word(r,target.slot+0x46),1);assert.equal(e.ambush.remaining,50);
 });
 
 test('animal preferences survive saves, invalid names fall back safely, and rewards never reload',async()=>{
@@ -233,9 +229,9 @@ test('ambush reward creates exactly 50 attackers without taking native enemy slo
  const native=r.slice(0x8d0,0xcc0);finishQuestions(e);assert.equal(e.ambush.remaining,50);assert.equal(new Set(e.ambush.units.map(v=>v.id)).size,50);assert.deepEqual(r.slice(0x8d0,0xcc0),native);
  assert.equal(e.startQuestions(),false,'cannot stack an unfinished ambush');
  e.pause(true);const units=JSON.stringify(e.ambush.units);e.step(.05);assert.equal(JSON.stringify(e.ambush.units),units);e.pause(false);
- for(let i=0;i<100;i++)e.step(.05);assert.ok(e.ambush.targets.length>20,'the whole swarm enters');
+ for(let i=0;i<100;i++)e.step(.05);assert.ok(e.ambush.units.filter(t=>t.delay===0).length<=9,'only the first five seconds of arrivals enter');
  for(const t of e.ambush.targets)e.hitEnemy(t,{...t,face:1},99);
- for(let i=0;i<200&&e.ambush.remaining;i++){e.step(.05);for(const t of e.ambush.targets)e.hitEnemy(t,{...t,face:1},99);}
+ for(let i=0;i<720&&e.ambush.remaining;i++){e.step(.05);for(const t of e.ambush.targets)e.hitEnemy(t,{...t,face:1},99);}
  e.step(.05);assert.equal(e.ambush.remaining,0);assert.match(e.notice,/50 Foot Soldiers defeated/);
 });
 
@@ -248,8 +244,8 @@ test('ordinary weapons, animal melee, fire, lasers and stomps can defeat ambush 
  }
  for(const id of Object.keys(ANIMALS)){
   const {e}=engine();e.ambush.start(e.world);const t=e.ambush.units[0];Object.assign(t,{x:130,y:180,delay:0});Object.assign(e.michelle,{x:110,y:180});e.animalForms.michelle=id;e.powers.michelle=45;
-  assert.equal(e.action('michelle','attack'),true);if(ANIMALS[id].altEffect){const f=e.effects.at(-1);f.left=.1;e.stepScreenPowers();}assert.ok(t.hp<12);
-  t.hp=12;t.hit=0;t.x=200;assert.equal(e.action('michelle','power'),true);assert.ok(t.hp<12,id+' special damages the storm');
+  assert.equal(e.action('michelle','attack'),true);{const f=e.effects.at(-1);f.left=.1;e.stepScreenPowers();}assert.ok(t.hp<12);
+  t.hp=12;t.hit=0;t.x=200;assert.equal(e.action('michelle','power'),true);e.effects.at(-1).left=1.5;e.stepScreenPowers();assert.ok(t.hp<12,id+' special damages the storm');
   t.hp=12;t.hit=0;t.x=120;e.step(.05);assert.equal(t.hp,0,id+' stomp defeats a soldier');
  }
 });
@@ -269,12 +265,12 @@ test('ambushes clear across stages and restores; healing waits for native respaw
 });
 
 
-test('both children receive all six animals before repeating, without consecutive repeat rewards',()=>{
+test('both children receive all 18 animals before repeating, without consecutive repeat rewards',()=>{
  for(const random of [()=>0,()=>.999999,Math.random]){
   const {e}=engine();e.animalRewards=new AnimalRewards(random);
   for(let cycle=0;cycle<3;cycle++){
    const seen={jj:new Set(),michelle:new Set()};
-   for(let i=0;i<6;i++){
+   for(let i=0;i<18;i++){
     const previous={...e.animalForms};finishQuestions(e);
     for(const role of ['jj','michelle']){assert.notEqual(e.animalForms[role],previous[role]);seen[role].add(e.animalForms[role]);assert.equal(e.powers[role],45);}
    }
@@ -292,4 +288,26 @@ test('previewed animal rewards stay fixed through retries and apply only on comp
  for(const role of ['jj','michelle']){const q=e.questions.round.questions[e.questions.round.index];e.questionAction(role,'answer',e.questions.token(),q.choices.indexOf(q.answer));e.questionAction(role,'next',e.questions.token());}
  assert.deepEqual(e.animalForms,planned);
  const awarded={...e.animalForms};e.startQuestions();e.cancelQuestions();assert.deepEqual(e.animalForms,awarded);
+});
+
+test('Rat King hits go to the linked boat receiver, preserving native boss HP and recovery',()=>{
+ const {r}=engine(),parent=0x8d0,hull=parent+0x3f0;r.fill(0,hull,hull+0x70);put(r,0x19f8,0);
+ for(const [address,value]of [[parent,0x1234],[parent+0x14,0x14a],[parent+0x16,4],[parent+0x4a,128],[parent+0x40,hull],[parent+8,230],[parent+12,170],[parent+16,-48],[hull+0x14,0x14c],[hull+0x40,parent],[hull+8,198],[hull+12,170],[hull+16,16]])put(r,address,value);
+ const boss=readWorld(r).enemies.find(e=>e.type===0x14a);assert.equal(boss.hitSlot,hull);assert.equal(boss.z,16);
+ assert.equal(queueCompanionHit(r,boss,{x:198,y:170,z:0},999),true);assert.equal(word(r,hull+0x46),1);assert.equal(word(r,hull+0x56),16);assert.equal(word(r,parent+0x46),0);assert.equal(word(r,parent+0x4a),128);
+ assert.equal(queueCompanionHit(r,boss,boss),false);put(r,hull+0x46,0);put(r,parent+0x5a,10);assert.equal(queueCompanionHit(r,boss,boss),false);put(r,parent+0x5a,0);
+ put(r,parent+0x16,3);assert.equal(queueCompanionHit(r,boss,boss),false);put(r,parent+0x16,7);put(r,parent,0);assert.ok(readWorld(r).enemies.some(e=>e.boss),'boat stays targetable while the rider sprite hides');
+ assert.equal(queueCompanionHit(r,boss,boss),true);put(r,hull+0x46,0);put(r,hull+0x40,0);assert.equal(queueCompanionHit(r,boss,boss),false,'stale links cannot redirect damage');
+});
+test('50 attackers stream from the right over 30 active seconds even under continuous screen clears',()=>{
+ const {e}=engine();e.ambush.start(e.world);const appeared=new Set();
+ for(let frame=0;frame<620;frame++){
+  e.step(.05);
+  for(const t of e.ambush.units)if(t.delay===0){if(!appeared.has(t.id))assert.ok(t.x>=256,'new arrivals start beyond the right edge');appeared.add(t.id);}
+  for(const t of e.ambush.targets)if(t.x<=256)e.hitEnemy(t,{...t,face:1},999);
+  if(frame===199)assert.ok(appeared.size>=16&&appeared.size<=17);
+  if(frame===399)assert.ok(appeared.size>=32&&appeared.size<=33);
+  if(frame<590)assert.ok(e.ambush.remaining>0,'future arrivals cannot be cleared early');
+ }
+ assert.equal(appeared.size,50);
 });

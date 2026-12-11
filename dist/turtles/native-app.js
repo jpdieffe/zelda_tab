@@ -31,7 +31,7 @@ function connect(code){
   onData:(data,role)=>{
    if(session.role==='dad'){
     if(data.type==='input'&&!resetting&&!updating)session.engine?.input(role,data);
-    if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power','animal'].includes(data.action))session.engine?.action(role,data.action);
+    if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power'].includes(data.action))session.engine?.action(role,data.action);
     if(data.type==='question'&&!resetting&&!updating&&['answer','next'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
     if(data.type==='audio'&&role==='jj')phoneAudio(!data.enabled);
    }else if(data.type==='state'){session.state=data.state;session.lastState=performance.now();}
@@ -70,7 +70,6 @@ window.addEventListener('blur',release);
 $('jump').onclick=()=>action('jump');$('heal').onclick=()=>action('heal');$('transform').onclick=()=>action('transform');$('turtle-forms').onclick=()=>action('turtles');
 const powerButton=document.createElement('button');powerButton.id='power-attack';powerButton.hidden=true;powerButton.innerHTML='<span>◎</span><small>LOCK-ON</small>';$('attack').after(powerButton);
 powerButton.onclick=()=>action('power');
-const animalButton=document.createElement('button');animalButton.id='choose-animal';animalButton.hidden=true;animalButton.onclick=()=>action('animal');$('power-status').after(animalButton);
 function questionAction(type,token,index){release();if(session.role==='dad'){session.engine?.questionAction('dad',type,token,index);broadcast();}else if(session.connected)session.connection.send({type:'question',action:type,token,index});}
 const quiz=new QuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
 function enableQuestionVoice(){
@@ -143,15 +142,13 @@ function ui(){
  powerButton.hidden=!power;powerButton.disabled=!online||!s?.active||s?.paused||s?.powerCooldowns?.[session.role]>0;
  const animal=animalFor(s?.animalForms?.[session.role]||DEFAULT_ANIMALS[session.role]);
  powerButton.querySelector('small').textContent=animal.special;powerButton.dataset.effect=animal.effect;
- powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉'})[animal.effect];
- animalButton.hidden=host;animalButton.disabled=!online||!s?.active||s?.paused;animalButton.textContent='Animal: '+animal.name+' ↻';
- animalButton.title='Tap to change your animal. Each question reward picks a new surprise form for 45 seconds.';
- const altWait=power&&animal.altEffect?s?.meleeCooldowns?.[session.role]||0:0;
+ powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉',swarm:'✦'})[animal.effect];
+ const altWait=power?s?.meleeCooldowns?.[session.role]||0:0;
  $('attack').disabled||=altWait>0;
  $('attack').querySelector('small').textContent=power?animal.melee+(altWait>0?' '+Math.ceil(altWait)+'s':''):'ATTACK';
  $('attack').querySelector('span').textContent=power&&animal.altEffect?(animal.altEffect==='crunch'?'🦷':'🌈'):'⚔';
  $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
- $('hint').textContent=power?(animal.altEffect==='crunch'?'Crunch all enemies (4s). Fire breath blasts across the screen.':animal.altEffect==='rainbow'?'Rainbow wave clears enemies + heals everyone (5s). Laser fires across the screen.':'Attack up close. Use your special to hit a group!'):s?.question?'Question time on JJ’s tablet.':host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
+ $('hint').textContent=power?'Your random animal fills the screen with colorful attacks!':s?.question?'Question time on JJ’s tablet.':host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
  $('cancel-questions').hidden=!host;
  const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();
