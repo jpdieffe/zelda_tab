@@ -10,3 +10,17 @@ export const ANIMALS={
 export const DEFAULT_ANIMALS={jj:'trex',michelle:'unicorn'};
 export function animalFor(id){return Object.hasOwn(ANIMALS,id)?ANIMALS[id]:ANIMALS.trex;}
 export function nextAnimal(id){const ids=Object.keys(ANIMALS);return ids[(ids.indexOf(id)+1)%ids.length];}
+
+// Each child sees every form before the bag refills, without back-to-back repeats.
+export class AnimalRewards {
+ constructor(random=Math.random){this.random=random;this.bags={};}
+ next(role,current){
+  const bag=this.bags[role]||=[];
+  if(!bag.length){
+   bag.push(...Object.keys(ANIMALS));
+   for(let i=bag.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];}
+  }
+  if(bag.length>1&&bag.at(-1)===current)[bag[0],bag[bag.length-1]]=[bag.at(-1),bag[0]];
+  return bag.pop();
+ }
+}

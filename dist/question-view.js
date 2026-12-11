@@ -1,16 +1,5 @@
-export function stopQuestionAudio(){
-  try{window.FairyAndroid?.stopSpeech?.();window.speechSynthesis?.cancel();}catch{}
-}
-export function speakQuestion(text,onError=()=>{}){
-  stopQuestionAudio();
-  try{
-    if(window.FairyAndroid?.speak?.(text))return;
-    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){onError();return;}
-    const utterance=new SpeechSynthesisUtterance(text);utterance.lang='en-US';utterance.rate=.85;
-    utterance.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))onError();};
-    window.speechSynthesis.resume();window.speechSynthesis.speak(utterance);
-  }catch{onError();}
-}
+import {speakQuestion,stopQuestionAudio} from './question-audio.js?v=20261211-1';
+export {speakQuestion,stopQuestionAudio};
 export class QuestionView {
   constructor(answer,next){
     this.panel=document.getElementById('quiz-panel');this.question=null;this.pending=false;this.connected=true;

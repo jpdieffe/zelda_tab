@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {NativeEngine,validateState,prepareFamilyState} from '../dist/turtles/native-engine.js';
-import {ANIMALS} from '../dist/turtles/animals.js';
+import {ANIMALS,AnimalRewards} from '../dist/turtles/animals.js';
 import {beamEnd} from '../dist/turtles/screen-powers.js';
 import {ROM_SHA256,word,put,stateBlock,findMemory,readWorld,queueCompanionHit,queuePlayerHit,rasterSprite,turtlePalette,turtlePieces} from '../dist/turtles/native-memory.js';
 const start=new Uint8Array(readFileSync(new URL('../dist/turtles/assets/family-start.bin',import.meta.url)));
@@ -80,7 +80,7 @@ test('giant contact queues lethal native damage, without writing enemy HP or hit
 });
 test('lock-on fire and laser hit distant enemies, respect cooldown and cannot run paused or expired',()=>{
  for(const role of ['jj','michelle']){
-  const {e,r}=engine();finishQuestions(e);const target=enemy(r,{x:220,y:180,z:-40});e.world=readWorld(r);e.michelle.x=20;put(r,0x478,20);
+  const {e,r}=engine();finishQuestions(e);e.animalForms={jj:'trex',michelle:'unicorn'};const target=enemy(r,{x:220,y:180,z:-40});e.world=readWorld(r);e.michelle.x=20;put(r,0x478,20);
   assert.equal(e.action(role,'power'),true);assert.equal(word(r,target.slot+0x56),role==='jj'?12:16);assert.equal(word(r,target.slot+0x4a),16);assert.equal(e.effects.at(-1).type,role==='jj'?'fire':'laser');assert.equal(e.action(role,'power'),false);
   e.pause(true);e.powerCooldowns[role]=0;assert.equal(e.action(role,'power'),false);e.pause(false);e.powers[role]=0;assert.equal(e.action(role,'power'),false);
  }
@@ -110,7 +110,7 @@ test('both children can choose every animal; changing animals cannot extend rewa
   assert.equal(seen.size,6);assert.equal(e.powers[role],12);assert.equal(e.powerCooldowns[role],.5);
  }
  assert.equal(e.action('dad','animal'),false);e.startQuestions();const before={...e.animalForms};assert.equal(e.action('jj','animal'),false);assert.deepEqual(e.animalForms,before);
- assert.match(e.questions.snapshot().prompt,/T-rex/);assert.match(e.questions.snapshot().prompt,/unicorn/);
+ for(const role of ['jj','michelle']){assert.ok(e.questions.snapshot().prompt.includes(ANIMALS[e.questions.round.forms[role]].name));assert.notEqual(e.questions.round.forms[role],before[role]);}
 });
 
 test('animal close attacks and specials have independent effects, ranges and cooldowns',()=>{
@@ -182,7 +182,7 @@ test('chain lightning hits at most three enemies; shockwave stays local',()=>{
 test('animal preferences survive saves, invalid names fall back safely, and rewards never reload',async()=>{
  const {e}=engine();e.powers.michelle=30;e.meleeCooldowns.michelle=.4;
  await e.restoreFamily({animalForms:{jj:'dragon',michelle:'gorilla'}});assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'gorilla'});assert.equal(e.powers.michelle,0);assert.equal(e.meleeCooldowns.michelle,0);
- e.startQuestions();assert.match(e.questions.snapshot().prompt,/Dragon/);assert.match(e.questions.snapshot().prompt,/Gorilla/);e.cancelQuestions();
+ e.startQuestions();assert.notEqual(e.questions.round.forms.jj,'dragon');assert.notEqual(e.questions.round.forms.michelle,'gorilla');e.cancelQuestions();assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'gorilla'});
  await e.restoreFamily({animalForms:{jj:'__proto__',michelle:'bad'}});assert.deepEqual(e.animalForms,{jj:'trex',michelle:'unicorn'});
 });
 
@@ -266,4 +266,30 @@ test('ambushes clear across stages and restores; healing waits for native respaw
  e.ambush.start(e.world);await e.restoreFamily();assert.equal(e.ambush.remaining,0);
  put(r,0x4ba,0);e.world=readWorld(r);e.healTeam();assert.equal(word(r,0x4ba),0);assert.equal(e.pendingHeal.jj,true);
  put(r,0x4ba,20);e.step(.01);assert.equal(word(r,0x4ba),80);assert.equal(e.pendingHeal.jj,undefined);
+});
+
+
+test('both children receive all six animals before repeating, without consecutive repeat rewards',()=>{
+ for(const random of [()=>0,()=>.999999,Math.random]){
+  const {e}=engine();e.animalRewards=new AnimalRewards(random);
+  for(let cycle=0;cycle<3;cycle++){
+   const seen={jj:new Set(),michelle:new Set()};
+   for(let i=0;i<6;i++){
+    const previous={...e.animalForms};finishQuestions(e);
+    for(const role of ['jj','michelle']){assert.notEqual(e.animalForms[role],previous[role]);seen[role].add(e.animalForms[role]);assert.equal(e.powers[role],45);}
+   }
+   for(const values of Object.values(seen))assert.deepEqual([...values].sort(),Object.keys(ANIMALS).sort());
+  }
+ }
+});
+test('previewed animal rewards stay fixed through retries and apply only on completion',()=>{
+ const {e}=engine(),previous={...e.animalForms};e.powers.jj=12;
+ e.startQuestions();const planned={...e.questions.round.forms};
+ assert.deepEqual(e.animalForms,previous);assert.equal(e.startQuestions(),false);assert.deepEqual(e.questions.round.forms,planned);
+ e.questionAction('jj','next',e.questions.token());
+ const q=e.questions.round.questions[0];e.questionAction('jj','answer',e.questions.token(),q.choices.findIndex(c=>c!==q.answer));
+ e.questionAction('jj','next',e.questions.token());assert.deepEqual(e.questions.round.forms,planned);
+ for(const role of ['jj','michelle']){const q=e.questions.round.questions[e.questions.round.index];e.questionAction(role,'answer',e.questions.token(),q.choices.indexOf(q.answer));e.questionAction(role,'next',e.questions.token());}
+ assert.deepEqual(e.animalForms,planned);
+ const awarded={...e.animalForms};e.startQuestions();e.cancelQuestions();assert.deepEqual(e.animalForms,awarded);
 });

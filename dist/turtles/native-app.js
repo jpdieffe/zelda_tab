@@ -3,7 +3,7 @@ import {TEAM_REWARDS} from './team-rewards.js';
 import {Connection,roomCode,normalizeCode,validCode} from './network.js?v=original-1';
 import {ArrowPad} from '../arrow-pad.js?v=20261124-1';
 import {NativeEngine,validateState} from './native-engine.js?v=rampage-2';
-import {QuestionView,stopQuestionAudio} from '../question-view.js?v=20261124-1';
+import {QuestionView,stopQuestionAudio,speakQuestion} from '../question-view.js?v=20261124-1';
 import {getSave,storeSave} from './native-storage.js?v=original-1';
 import {latestRelease,updateURL} from './updates.js';
 const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Leonardo',michelle:'Michelle · Donatello'};
@@ -51,7 +51,7 @@ async function host(){
 }
 function choose(role){session.role=role;session.state=null;controls();if(role==='dad')host().catch(error=>{status(error.message);$('connection-message').hidden=false;$('connection-message').textContent=error.message;});else{show('join');$('join-title').textContent=roles[role];$('code').value=normalizeCode(query.get('code')||'');}}
 for(const button of document.querySelectorAll('button[data-role]'))button.onclick=()=>choose(button.dataset.role);
-$('join-form').onsubmit=e=>{e.preventDefault();const code=normalizeCode($('code').value);if(!validCode(code)){status('Enter Dad’s two-letter code.');return;}$('room').textContent='CODE '+code;try{connect(code);}catch(error){status(error.message);}};
+$('join-form').onsubmit=e=>{e.preventDefault();const code=normalizeCode($('code').value);if(!validCode(code)){status('Enter Dad’s two-letter code.');return;}$('room').textContent='CODE '+code;try{if(session.role==='jj')enableQuestionVoice();connect(code);}catch(error){status(error.message);}};
 $('back').onclick=()=>{session.connection?.close();session.role=null;show('home');};
 function sendInput(){
  if(!session.role||resetting||updating)return;let x=vector.x+(keyboard.has('ArrowRight')||keyboard.has('d')?1:0)-(keyboard.has('ArrowLeft')||keyboard.has('a')?1:0),y=vector.y+(keyboard.has('ArrowDown')||keyboard.has('s')?1:0)-(keyboard.has('ArrowUp')||keyboard.has('w')?1:0);const d=Math.max(1,Math.hypot(x,y));const data={type:'input',x:x/d,y:y/d,attack:attackHeld||keyboard.has(' ')};
@@ -73,6 +73,10 @@ powerButton.onclick=()=>action('power');
 const animalButton=document.createElement('button');animalButton.id='choose-animal';animalButton.hidden=true;animalButton.onclick=()=>action('animal');$('power-status').after(animalButton);
 function questionAction(type,token,index){release();if(session.role==='dad'){session.engine?.questionAction('dad',type,token,index);broadcast();}else if(session.connected)session.connection.send({type:'question',action:type,token,index});}
 const quiz=new QuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
+function enableQuestionVoice(){
+ if(quiz.question){quiz.speak();return;}
+ speakQuestion('JJ, I will read the questions on this tablet.',()=>status('Tap Hear again when a question appears to turn on its voice.'));
+}
 const speak=quiz.speak.bind(quiz);quiz.speak=()=>{if(session.role==='jj'||session.role==='dad'&&!session.state?.children?.jj)speak();};
 $('quiz-listen').onclick=speak;
 $('questions').onclick=()=>{release();session.engine?.startQuestions();broadcast();};
@@ -117,12 +121,12 @@ $('reset-game').onclick=async()=>{
  finally{resetting=false;broadcast();ui();}
 };
 $('again').onclick=async()=>{try{const saved=await getSave();if(!saved){session.engine.say('No saved adventure yet.');return;}release();await session.engine.restore(saved);}catch(error){status(error.message);}};
-$('leave').onclick=async()=>{loading++;release();await save();session.engine?.stop();session.engine=null;session.connection?.close();session.connection=null;session.state=null;session.role=null;session.connected=false;$('remote-video').srcObject=null;$('native-frame').src='about:blank';wakeLock?.release();show('home');};
+$('leave').onclick=async()=>{stopQuestionAudio();loading++;release();await save();session.engine?.stop();session.engine=null;session.connection?.close();session.connection=null;session.state=null;session.role=null;session.connected=false;$('remote-video').srcObject=null;$('native-frame').src='about:blank';wakeLock?.release();show('home');};
 document.addEventListener('visibilitychange',()=>{release();if(document.hidden&&session.engine?.ready){if(session.engine.questions.round)session.engine.questionWasPaused=true;session.engine.pause(true);save();broadcast();}else if(!document.hidden&&session.role)awake();});
-window.addEventListener('pagehide',()=>{release();save();});
+window.addEventListener('pagehide',()=>{stopQuestionAudio();release();save();});
 $('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();try{await screen.orientation?.lock?.('landscape');}catch{}}catch{status('Use browser full-screen or home-screen mode.');}};
 function phoneAudio(enabled){const al=session.engine?.gm.Module.AL?.currentCtx;if(!al)return;try{if(enabled)al.gain.connect(al.audioCtx.destination);else al.gain.disconnect(al.audioCtx.destination);}catch{}}
-$('sound').onclick=()=>{const v=$('remote-video');v.muted=!v.muted;v.play().catch(()=>{});$('sound').textContent=v.muted?'Sound on':'Sound off';session.connection?.send({type:'audio',enabled:!v.muted});};
+$('sound').onclick=()=>{const v=$('remote-video');v.muted=!v.muted;if(!v.muted&&session.role==='jj')enableQuestionVoice();v.play().catch(()=>{});$('sound').textContent=v.muted?'Sound on':'Sound off';session.connection?.send({type:'audio',enabled:!v.muted});};
 function broadcast(){if(session.role==='dad'&&session.engine){session.state=session.engine.snapshot();session.connection?.send({type:'state',state:session.state});}}
 function ui(){
  const s=session.state,host=session.role==='dad',online=host||session.connected&&performance.now()-session.lastState<4000;
@@ -141,7 +145,7 @@ function ui(){
  powerButton.querySelector('small').textContent=animal.special;powerButton.dataset.effect=animal.effect;
  powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉'})[animal.effect];
  animalButton.hidden=host;animalButton.disabled=!online||!s?.active||s?.paused;animalButton.textContent='Animal: '+animal.name+' ↻';
- animalButton.title='Tap to choose the next animal. Questions unlock 45 seconds of power.';
+ animalButton.title='Tap to change your animal. Each question reward picks a new surprise form for 45 seconds.';
  const altWait=power&&animal.altEffect?s?.meleeCooldowns?.[session.role]||0:0;
  $('attack').disabled||=altWait>0;
  $('attack').querySelector('small').textContent=power?animal.melee+(altWait>0?' '+Math.ceil(altWait)+'s':''):'ATTACK';
@@ -149,10 +153,9 @@ function ui(){
  $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
  $('hint').textContent=power?(animal.altEffect==='crunch'?'Crunch all enemies (4s). Fire breath blasts across the screen.':animal.altEffect==='rainbow'?'Rainbow wave clears enemies + heals everyone (5s). Laser fires across the screen.':'Attack up close. Use your special to hit a group!'):s?.question?'Question time on JJ’s tablet.':host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
  $('cancel-questions').hidden=!host;
- const question=s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
+ const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();
  quiz.setConnected(online);quiz.render(question);
- if(!session.role||$('game').hidden){quiz.render(null);stopQuestionAudio();}
  $('reset-game').disabled=!s?.ready||resetting||saving;
  $('reset-game').textContent=resetting?'Resetting?':'Reset Game';
  for(const button of document.querySelectorAll('[data-update-game]')){button.disabled=updating||resetting||saving;if(updating)button.textContent='Updating...';}

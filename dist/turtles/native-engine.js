@@ -2,7 +2,7 @@ import {ROM_SHA256,word,put,readWorld,queueCompanionHit,stateBlock,findMemory,tu
 import {RampageQuestions} from './rampage-questions.js?v=rampage-1';
 import {drawRampage,drawLockOn,drawSurfboard} from './rampage-art.js?v=rampage-1';
 import {ridingStage,companionMinY,queuePlayerHit,readWeapon} from './native-memory.js';
-import {ANIMALS,DEFAULT_ANIMALS,animalFor,nextAnimal} from './animals.js';
+import {ANIMALS,DEFAULT_ANIMALS,animalFor,nextAnimal,AnimalRewards} from './animals.js';
 import {Ambush} from './ambush.js';
 import {TEAM_REWARDS,nextReward} from './team-rewards.js';
 import {beamEnd,screenPowerReach,drawScreenPower} from './screen-powers.js';
@@ -16,6 +16,7 @@ export class NativeEngine{
  powers={jj:0,michelle:0};
  powerCooldowns={jj:0,michelle:0};
  animalForms={...DEFAULT_ANIMALS};
+ animalRewards=new AnimalRewards();
  meleeCooldowns={jj:0,michelle:0};
  attackAnimations={jj:0,michelle:0};
  rewardChoice='animal';
@@ -114,7 +115,9 @@ export class NativeEngine{
  startQuestions(){
   if(!this.ready||!this.world?.active||this.world.dad.dead||this.questions.round)return false;
   if(this.rewardChoice==='ambush'&&this.ambush.remaining){this.say('Finish this ambush before starting another.');return false;}
-  this.questionWasPaused=this.paused;this.questions.start(this.animalForms,this.rewardChoice);this.pause(true);return true;
+  const forms={...this.animalForms};
+  if(this.rewardChoice==='animal')for(const role of ['jj','michelle'])forms[role]=this.animalRewards.next(role,forms[role]);
+  this.questionWasPaused=this.paused;this.questions.start(forms,this.rewardChoice);this.pause(true);return true;
  }
  questionAction(role,type,token,index){
   const r=this.questions.round;if(!r||!this.connected[role])return false;
@@ -126,7 +129,7 @@ export class NativeEngine{
   if(earned.length){
    if(reward==='heal')this.healTeam();
    else if(reward==='ambush'){this.ambush.start(this.world);this.say('Ambush! 50 Foot Soldiers are storming in!',5);}
-   else{for(const child of earned){this.powers[child]=45;this.powerCooldowns[child]=0;this.meleeCooldowns[child]=0;}this.say('Animal powers! 45 seconds of rampage!',4);}
+   else{for(const child of earned){this.animalForms[child]=r.forms[child];this.powers[child]=45;this.powerCooldowns[child]=0;this.meleeCooldowns[child]=0;}this.say('Animal powers! 45 seconds of rampage!',4);}
    this.pause(this.questionWasPaused);
   }
   return true;
