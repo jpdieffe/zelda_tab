@@ -1,0 +1,4 @@
+let database;
+async function db(){return database||=new Promise((resolve,reject)=>{const request=indexedDB.open('turtles-in-time-family',1);request.onupgradeneeded=()=>request.result.createObjectStore('saves');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
+export async function getSave(key='current'){const d=await db();return new Promise((resolve,reject)=>{const r=d.transaction('saves').objectStore('saves').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+export async function storeSave(value){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('saves','readwrite'),s=tx.objectStore('saves'),old=s.get('current');old.onsuccess=()=>{if(old.result)s.put(old.result,'previous');s.put(value,'current');};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Save was not written.'));});}

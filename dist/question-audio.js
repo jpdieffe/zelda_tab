@@ -1,3 +1,5 @@
+import {questionRecordings} from './question-recordings.js';
+const recordingRoot=new URL(import.meta.url.includes('/turtles/releases/')?'../../../question-recordings/':'./question-recordings/',import.meta.url);
 // Keep the current utterance alive and recover when a device's speech engine
 // accepts a request without starting it. A new question always cancels retries.
 let active=null;
@@ -7,7 +9,8 @@ function clearPending(job){
  job.voices=null;
 }
 export function stopQuestionAudio(){
- if(active)clearPending(active);active=null;
+ const old=active;active=null;
+ if(old){clearPending(old);if(old.audio){old.audio.pause();old.audio.removeAttribute('src');old.audio.load();}}
  try{window.FairyAndroid?.stopSpeech?.();}catch{}
  try{window.speechSynthesis?.cancel();}catch{}
 }
@@ -47,6 +50,7 @@ export function speakQuestion(text,onError=()=>{}){
    synth.resume();synth.speak(utterance);
   }catch{fail();}
  };
+ const synthesis=()=>{
  // Native failures must not prevent the browser fallback.
  try{
   if(window.FairyAndroid?.speak?.(text)){
@@ -64,4 +68,22 @@ export function speakQuestion(text,onError=()=>{}){
   }
  }catch{}
  browserSpeak();
+ };
+ const files=questionRecordings(text);
+ if(files&&typeof window.Audio==='function'){
+  let index=0;
+  const play=()=>{
+   if(active!==job)return;
+   const audio=job.audio=new window.Audio(new URL(files[index],recordingRoot).href);
+   const current=()=>active===job&&job.audio===audio;
+   const fallback=()=>{if(!current())return;clearPending(job);job.audio=null;audio.pause();synthesis();};
+   audio.onplaying=()=>{if(current()){job.started=true;clearPending(job);}};
+   audio.onended=()=>{if(!current())return;clearPending(job);if(++index<files.length)play();};
+   audio.onerror=fallback;
+   job.timer=setTimeout(fallback,8000);
+   try{audio.play()?.catch(fallback);}catch{fallback();}
+  };
+  play();return;
+ }
+ synthesis();
 }

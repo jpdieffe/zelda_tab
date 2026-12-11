@@ -48,3 +48,31 @@ test('autoplay rejection reports failure and a subsequent tap can start the voic
  const f=fixture(t);f.play('First question');f.spoken[0].onerror({error:'not-allowed'});assert.equal(f.errors(),1);
  f.play('First question');f.spoken[1].onstart();t.mock.timers.tick(10000);assert.equal(f.spoken.length,2);
 });
+test('recorded retry encouragement and the question play in order; closing cancels playback',t=>{
+ const f=fixture(t),clips=[];
+ window.Audio=class{
+  constructor(url){this.url=url;clips.push(this);}
+  play(){this.onplaying();return Promise.resolve();}
+  pause(){this.paused=true;}
+  removeAttribute(){}
+  load(){}
+ };
+ f.play('Try again, JJ! You can still earn your T-rex. JJ, find the letter B.');
+ assert.equal(clips.length,1);assert.match(clips[0].url,/question-recordings\/.*\.wav$/);
+ clips[0].onended();assert.equal(clips.length,2);assert.notEqual(clips[1].url,clips[0].url);
+ stopQuestionAudio();assert.equal(clips[1].paused,true);clips[1].onended();t.mock.timers.tick(10000);
+ assert.equal(clips.length,2);assert.equal(f.spoken.length,0);assert.equal(f.errors(),0);
+});
+test('missing or stalled recordings fall back to synthesis only once',t=>{
+ const native=[];const f=fixture(t,{native:{speak:text=>{native.push(text);return true;}}}),clips=[];
+ window.Audio=class{
+  constructor(){clips.push(this);}
+  play(){return Promise.resolve();}
+  pause(){}
+  removeAttribute(){}
+  load(){}
+ };
+ f.play('JJ, find the letter A.');clips[0].onerror();clips[0].onerror();t.mock.timers.tick(10000);
+ assert.deepEqual(native,['JJ, find the letter A.']);assert.equal(f.errors(),0);
+ f.play('JJ, find the letter B.');t.mock.timers.tick(8000);assert.deepEqual(native,['JJ, find the letter A.','JJ, find the letter B.']);
+});

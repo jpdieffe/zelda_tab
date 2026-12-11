@@ -1,4 +1,4 @@
-import {speakQuestion,stopQuestionAudio} from './question-audio.js?v=20261211-1';
+import {speakQuestion,stopQuestionAudio} from './question-audio.js?v=20261211-2';
 export {speakQuestion,stopQuestionAudio};
 export class QuestionView {
   constructor(answer,next){
