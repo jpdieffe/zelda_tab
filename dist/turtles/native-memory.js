@@ -1,3 +1,4 @@
+import {isBoss} from './boss-info.js';
 // Turtles in Time (USA), original ROM SHA-256. Addresses checked against
 // Yoshifanatic1/TMNT-IV---Turtles-In-Time-SNES-Disassembly and live SNES states.
 export const ROM_SHA256='5b82cdd6f2da56f43680d6a5021faebe2e06036d30602c1a7917aa414cf8b5f4';
@@ -49,10 +50,11 @@ export function findMemory(heap,data,excludeStart=-1,excludeSize=0){
 export function readPlayer(r,slot){return {slot,type:word(r,slot+0x14),frame:word(r,slot),x:signed(word(r,slot+8)),y:signed(word(r,slot+12)),z:signed(word(r,slot+16)),state:word(r,slot+0x16),hp:word(r,slot+0x4a),face:word(r,slot+4)&0x20?-1:1,attack:word(r,slot+0x30)&4,invulnerable:word(r,slot+0x6e),dead:!word(r,slot+0x4a)};}
 export function readWorld(r){
  const event=word(r,0x70),mode=word(r,0x32);
- const active=mode===6&&[10,24].includes(event)&&!word(r,0x6a)&&!word(r,0x1870);
+ // Neon Night-Riders uses events 22/23 for active hoverboard combat.
+ const active=mode===6&&([10,24].includes(event)||word(r,0x82)===7&&[22,23].includes(event))&&!word(r,0x6a)&&!word(r,0x1870);
  const enemies=[];
  for(let slot=0x8d0;slot<0xcc0;slot+=0x70){
-  const e=readPlayer(r,slot);e.priority=word(r,slot+0x44);e.hit=word(r,slot+0x46);e.cooldown=word(r,slot+0x5a);
+  const e=readPlayer(r,slot);e.boss=isBoss(e.type);e.priority=word(r,slot+0x44);e.hit=word(r,slot+0x46);e.cooldown=word(r,slot+0x5a);
   // Rat King owns the HP; his linked boat owns the collision receiver.
   // Do not expose the hull as another independently damageable enemy.
   if(e.type===0x14c)continue;

@@ -11,6 +11,18 @@ const rom=new Uint8Array(readFileSync(new URL('../dist/turtles/turtles-in-time.s
 function fixture(){const r=stateBlock(start,'RAM',131072).slice();put(r,0x32,6);put(r,0x70,10);put(r,0x6a,0);put(r,0x1870,0);for(let s=0x8d0;s<0xcc0;s+=0x70)r.fill(0,s,s+0x70);return r;}
 function enemy(r,{x=140,y=180,z=0}={}){const slot=0x8d0;put(r,slot,0x1234);put(r,slot+0x14,352);put(r,slot+8,x);put(r,slot+12,y);put(r,slot+16,z);put(r,slot+0x4a,16);return readWorld(r).enemies[0];}
 function engine(){const e=new NativeEngine(null,null),r=fixture(),events=[];e.ramPointer=0;e.ready=true;e.gm={Module:{HEAPU8:r},simulateInput:(...args)=>events.push(args),toggleMainLoop:value=>events.push(['loop',value])};e.captureEnemies=()=>{};e.world=readWorld(r);e.connect('jj',true);e.connect('michelle',true);return {e,r,events};}
+
+test('level selection validates IDs, embeds the stage before native loading, clears temporary combat and retains connected children',async()=>{
+ const {e,r}=engine(),fetch=globalThis.fetch;let loads=0;
+ e.powers.jj=20;e.ambush.start(e.world);e.bosses.missiles.push({x:100});
+ e.gm.loadState=async state=>{loads++;const ram=stateBlock(state,'RAM',131072);assert.equal(word(ram,0x82),9);assert.equal(word(ram,0x70),5);r.set(ram);put(r,0x70,10);};
+ globalThis.fetch=async()=>({ok:true,arrayBuffer:async()=>start.slice().buffer});
+ try{
+  for(const id of [-1,10,1.5,'2',NaN])assert.equal(await e.selectLevel(id),false);
+  assert.equal(loads,0);assert.equal(await e.selectLevel(9),true);assert.equal(loads,1);assert.equal(e.world.level,9);assert.equal(e.paused,false);assert.equal(e.resetting,false);assert.equal(e.powers.jj,0);assert.equal(e.ambush.remaining,0);assert.equal(e.bosses.missiles.length,0);assert.ok(e.connected.jj&&e.connected.michelle);
+  assert.equal(e.action('jj','level'),false);
+ }finally{globalThis.fetch=fetch;}
+});
 test('supplied original ROM and clean family start select Raphael and Leonardo',()=>{assert.equal(createHash('sha256').update(rom).digest('hex'),ROM_SHA256);assert.equal(validateState(start),true);const w=readWorld(stateBlock(start,'RAM',131072));assert.deepEqual([w.dad.type,w.jj.type,w.level],[8,2,0]);assert.ok(w.active);assert.deepEqual([...rom.slice(0x1205,0x1209)],[0xb4,0,0x10,0xf8]);});
 test('invalid, truncated and foreign native saves are rejected',()=>{assert.throws(()=>validateState(new Uint8Array(200)));assert.throws(()=>validateState(new Uint8Array(2_000_001)));const wrong=start.slice();put(stateBlock(wrong,'RAM',131072),0x414,2);assert.throws(()=>validateState(wrong));});
 test('memory attachment excludes snapshot copies and reports ambiguous live regions',()=>{const data=new Uint8Array(512);for(let i=300;i<400;i++)data[i]=i&255;const heap=new Uint8Array(3000);heap.set(data,100);heap.set(data,1000);assert.deepEqual(findMemory(heap,data,1000,512),[100]);assert.deepEqual(findMemory(heap,data),[100,1000]);assert.throws(()=>findMemory(heap,new Uint8Array(512)));});

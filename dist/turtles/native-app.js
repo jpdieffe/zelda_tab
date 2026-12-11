@@ -1,3 +1,4 @@
+import {LEVELS} from './boss-info.js';
 import {DEFAULT_ANIMALS,animalFor} from './animals.js';
 import {TEAM_REWARDS} from './team-rewards.js';
 import {Connection,roomCode,normalizeCode,validCode} from './network.js?v=original-1';
@@ -64,7 +65,7 @@ function action(type){if(updating)return;if(session.role==='dad')session.engine?
 $('attack').onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();$('attack').setPointerCapture(e.pointerId);attackHeld=true;$('attack').classList.add('pressed');action('attack');sendInput();};
 for(const name of ['pointerup','pointercancel','lostpointercapture'])$('attack').addEventListener(name,()=>{attackHeld=false;$('attack').classList.remove('pressed');sendInput();});
 $('attack').onclick=e=>{if(e.detail===0)action('attack');};
-window.addEventListener('keydown',e=>{if($('game').hidden||e.target.matches('input,button'))return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ','j'].includes(key)){return;}e.preventDefault();if(!e.repeat&&key===' ')action('attack');if(!e.repeat&&key==='j')action('jump');keyboard.add(key);sendInput();});
+window.addEventListener('keydown',e=>{if($('game').hidden||$('level-dialog').open||e.target.matches('input,button,select'))return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ','j'].includes(key)){return;}e.preventDefault();if(!e.repeat&&key===' ')action('attack');if(!e.repeat&&key==='j')action('jump');keyboard.add(key);sendInput();});
 window.addEventListener('keyup',e=>{keyboard.delete(e.key.length===1?e.key.toLowerCase():e.key);sendInput();});
 window.addEventListener('blur',release);
 $('jump').onclick=()=>action('jump');$('heal').onclick=()=>action('heal');$('transform').onclick=()=>action('transform');$('turtle-forms').onclick=()=>action('turtles');
@@ -84,6 +85,21 @@ $('cancel-questions').onclick=()=>{session.engine?.cancelQuestions();broadcast()
 $('pause').onclick=()=>{if(!session.engine?.ready)return;release();session.engine.pause(!session.engine.paused);broadcast();};$('retry').onclick=()=>action('start');
 async function save(notify=false){if(!session.engine?.ready||saving||resetting||updating)return false;saving=true;try{await storeSave(session.engine.save());if(notify)session.engine.say('Original adventure saved on Dad’s device.');return true;}catch(error){if(notify)session.engine.say(error.message,5);return false;}finally{saving=false;}}
 $('save').onclick=()=>save(true);
+let levelWasPaused=false;
+for(const [i,name]of LEVELS.entries()){const option=document.createElement('option');option.value=i;option.textContent=(i+1)+'. '+name;$('level-choice').append(option);}
+$('level-select').onclick=()=>{const e=session.engine;if(session.role!=='dad'||!e?.ready||resetting||updating||saving||e.questions.round)return;release();levelWasPaused=e.paused;e.pause(true);$('level-choice').value=e.world.level;$('level-message').textContent='';$('level-dialog').showModal();broadcast();};
+$('level-dialog').addEventListener('close',()=>{if(!resetting)session.engine?.pause(levelWasPaused);broadcast();});
+$('level-dialog').addEventListener('cancel',event=>{if(resetting)event.preventDefault();});
+$('level-go').onclick=async()=>{
+ const e=session.engine;if(session.role!=='dad'||!e?.ready||resetting||saving||updating)return;
+ release();resetting=true;ui();for(const button of $('level-dialog').querySelectorAll('button'))button.disabled=true;
+ try{
+  await storeSave(e.save());
+  if(!await e.selectLevel(Number($('level-choice').value)))throw Error('Could not switch levels.');
+  await storeSave(e.save());levelWasPaused=false;$('level-dialog').close();status('Level '+(e.world.level+1)+' started and saved.');
+ }catch(error){$('level-message').textContent=error.message;e.say(error.message,5);e.pause(true);}
+ finally{resetting=false;for(const button of $('level-dialog').querySelectorAll('button'))button.disabled=false;broadcast();ui();}
+};
 async function updateGame(){
  if(updating||resetting||saving)return;
  release();updating=true;const engine=session.engine,wasPaused=engine?.paused;
@@ -153,6 +169,7 @@ function ui(){
  const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();
  quiz.setConnected(online);quiz.render(question);
+ $('level-select').disabled=!s?.active||s?.dadDead||!!s?.question||resetting||saving||updating;
  $('reset-game').disabled=!s?.ready||resetting||saving;
  $('reset-game').textContent=resetting?'Resetting?':'Reset Game';
  for(const button of document.querySelectorAll('[data-update-game]')){button.disabled=updating||resetting||saving;if(updating)button.textContent='Updating...';}

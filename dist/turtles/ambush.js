@@ -8,10 +8,10 @@ export class Ambush{
  clear(){this.units=[];this.level=null;this.previous=null;this.completed=false;}
  get remaining(){return this.units.filter(e=>e.hp>0).length;}
  get targets(){return this.units.filter(e=>e.hp>0&&e.delay<=0&&e.x>=-32&&e.x<=288);}
- start(world){
-  if(this.remaining)return false;this.clear();this.level=world.level;this.previous=world;
+ start(world,{count=50,duration=30,bothSides=false,append=false}={}){
+  if(this.remaining&&!append)return false;if(!append)this.clear();this.completed=false;this.level=world.level;this.previous=world;
   const top=companionMinY(world);
-  this.units=Array.from({length:50},(_,i)=>({ambush:true,id:i,type:[352,358,362][i%3],x:280+i%3*5,y:top+8+(i*17)%Math.max(1,200-top),z:0,hp:12,face:-1,delay:i*30/49,cooldown:0,strikeCooldown:0,hit:0,attack:0,fade:0,walk:i*.7,speed:39+i%5*4}));
+  const offset=this.units.length;this.units.push(...Array.from({length:count},(_,i)=>({ambush:true,id:offset+i,side:bothSides&&i%2?-1:1,type:[352,358,362][i%3],x:bothSides&&i%2?-24:280+i%3*5,y:top+8+(i*17)%Math.max(1,200-top),z:0,hp:12,face:-1,delay:i*duration/(count-1),cooldown:0,strikeCooldown:0,hit:0,attack:0,fade:0,walk:i*.7,speed:39+i%5*4})));
   return true;
  }
  hit(target,source,damage=4){
@@ -26,7 +26,7 @@ export class Ambush{
   const dy=old&&!ridingStage(world.level)?((world.cameraY-old.cameraY+32768)&65535)-32768:0;
   for(const e of this.units){
    e.fade=Math.max(0,e.fade-dt);if(e.hp<=0)continue;
-   if(e.delay>0){e.delay=Math.max(0,e.delay-dt);if(e.delay===0)e.x=280;continue;}
+   if(e.delay>0){e.delay=Math.max(0,e.delay-dt);if(e.delay===0)e.x=e.side<0?-24:280;continue;}
    e.x-=Math.abs(dx)<120?dx:0;e.y-=Math.abs(dy)<120?dy:0;
    e.hit=Math.max(0,e.hit-dt);e.strikeCooldown=Math.max(0,e.strikeCooldown-dt);e.attack=Math.max(0,e.attack-dt);
    const target=players.filter(p=>!p.dead&&!p.respawn).reduce((best,p)=>!best||distance(e,p)<distance(e,best)?p:best,null);

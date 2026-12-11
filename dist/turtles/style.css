@@ -45,3 +45,5 @@ button,button *,.controls{-webkit-user-select:none;user-select:none;-webkit-touc
  #game[data-role=dad] #reward-choice{grid-column:span 2;white-space:nowrap}
  #game[data-role=dad] .game-version{font-size:10px}
 }
+
+#level-dialog{color:#fff4d9;background:#18253a;border:2px solid #b8acd9;border-radius:16px;max-width:min(430px,90vw);max-height:85dvh;padding:20px;overflow:auto}#level-dialog::backdrop{background:#050b19cc}#level-dialog p{line-height:1.4}#level-choice{display:block;width:100%;margin:12px 0 20px;font:inherit;padding:12px;color:#fff;background:#29374f}.level-actions{display:flex;justify-content:flex-end;gap:12px}
