@@ -7,6 +7,7 @@ import {NativeEngine,validateState} from './native-engine.js?v=rampage-2';
 import {QuestionView,stopQuestionAudio,speakQuestion} from '../question-view.js?v=20261124-1';
 import {getSave,storeSave} from './native-storage.js?v=original-1';
 import {latestRelease,updateURL} from './updates.js';
+import {SHIELD_SECONDS,SHIELD_RECHARGE} from './shell-shield.js';
 const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Leonardo',michelle:'Michelle · Donatello'};
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
@@ -32,7 +33,7 @@ function connect(code){
   onData:(data,role)=>{
    if(session.role==='dad'){
     if(data.type==='input'&&!resetting&&!updating)session.engine?.input(role,data);
-    if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power'].includes(data.action))session.engine?.action(role,data.action);
+    if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power','shield'].includes(data.action))session.engine?.action(role,data.action);
     if(data.type==='question'&&!resetting&&!updating&&['answer','next'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
     if(data.type==='audio'&&role==='jj')phoneAudio(!data.enabled);
    }else if(data.type==='state'){session.state=data.state;session.lastState=performance.now();}
@@ -65,10 +66,12 @@ function action(type){if(updating)return;if(session.role==='dad')session.engine?
 $('attack').onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();$('attack').setPointerCapture(e.pointerId);attackHeld=true;$('attack').classList.add('pressed');action('attack');sendInput();};
 for(const name of ['pointerup','pointercancel','lostpointercapture'])$('attack').addEventListener(name,()=>{attackHeld=false;$('attack').classList.remove('pressed');sendInput();});
 $('attack').onclick=e=>{if(e.detail===0)action('attack');};
-window.addEventListener('keydown',e=>{if($('game').hidden||$('level-dialog').open||e.target.matches('input,button,select'))return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ','j'].includes(key)){return;}e.preventDefault();if(!e.repeat&&key===' ')action('attack');if(!e.repeat&&key==='j')action('jump');keyboard.add(key);sendInput();});
+window.addEventListener('keydown',e=>{if($('game').hidden||$('level-dialog').open||e.target.matches('input,button,select'))return;const key=e.key.length===1?e.key.toLowerCase():e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d',' ','j','k'].includes(key)){return;}e.preventDefault();if(!e.repeat&&key===' ')action('attack');if(!e.repeat&&key==='j')action('jump');if(key==='k'){if(!e.repeat){release();action('shield');}return;}keyboard.add(key);sendInput();});
 window.addEventListener('keyup',e=>{keyboard.delete(e.key.length===1?e.key.toLowerCase():e.key);sendInput();});
 window.addEventListener('blur',release);
 $('jump').onclick=()=>action('jump');$('heal').onclick=()=>action('heal');$('transform').onclick=()=>action('transform');$('turtle-forms').onclick=()=>action('turtles');
+$('shield').onclick=()=>{release();action('shield');broadcast();};
+$('shield').title=`Hide in your shell for ${SHIELD_SECONDS} seconds. Recharges ${SHIELD_RECHARGE} seconds after use. Keyboard: K.`;
 const powerButton=document.createElement('button');powerButton.id='power-attack';powerButton.hidden=true;powerButton.innerHTML='<span>◎</span><small>LOCK-ON</small>';$('attack').after(powerButton);
 powerButton.onclick=()=>action('power');
 function questionAction(type,token,index){release();if(session.role==='dad'){session.engine?.questionAction('dad',type,token,index);broadcast();}else if(session.connected)session.connection.send({type:'question',action:type,token,index});}
@@ -150,11 +153,18 @@ function ui(){
  rewardButton.textContent='Reward: '+(TEAM_REWARDS[s?.rewardChoice]?.name||'Animal powers')+' ↻';
  rewardButton.disabled=!host||!s?.active||s?.paused||resetting||updating;
  $('again').disabled=$('retry').disabled=!!s?.question;
- for(const id of ['attack','jump'])$(id).disabled=!online||!s?.active||s?.paused;
+ const shielding=s?.shields?.[session.role]||0,shieldWait=s?.shieldCooldowns?.[session.role]||0;
+ for(const id of ['attack','jump'])$(id).disabled=!online||!s?.active||s?.paused||!!shielding;
  $('heal').disabled=!online||!s?.active||s.paused||s.healCooldown>0;$('transform').disabled=!online||!s?.active||s.paused||s.transformCooldown>0;
  $('heal').querySelector('small').textContent=s?.healCooldown>0?'HEAL '+Math.ceil(s.healCooldown)+'s':'HEAL TEAM';$('transform').querySelector('small').textContent=s?.transformCooldown>0?'READY '+Math.ceil(s.transformCooldown)+'s':'DISGUISE';
  $('turtle-forms').hidden=true;
  const power=s?.powers?.[session.role]||0;
+ $('shield').hidden=!!power&&s?.animalForms?.[session.role]!=='ninja';
+ $('shield').disabled=!online||!s?.active||s?.paused||shieldWait>0||!!shielding;
+ $('shield').dataset.active=String(!!shielding);
+ $('shield').style.setProperty('--charge',`${100*(1-shieldWait/SHIELD_RECHARGE)}%`);
+ $('shield').querySelector('small').textContent=shielding?`SAFE ${Math.ceil(shielding)}s`:shieldWait?`READY ${Math.ceil(shieldWait)}s`:'SHIELD';
+ $('shield').setAttribute('aria-label',shielding?`Shield active for ${Math.ceil(shielding)} seconds`:shieldWait?`Shield recharging: ${Math.ceil(shieldWait)} seconds`:'Shield ready');
  powerButton.hidden=!power||s?.animalForms?.[session.role]==='ninja';powerButton.disabled=!online||!s?.active||s?.paused||s?.powerCooldowns?.[session.role]>0;
  const animal=animalFor(s?.animalForms?.[session.role]||DEFAULT_ANIMALS[session.role]);
  powerButton.querySelector('small').textContent=animal.special;powerButton.dataset.effect=animal.effect;
@@ -165,6 +175,8 @@ function ui(){
  $('attack').querySelector('span').textContent=power&&animal.altEffect?(animal.altEffect==='crunch'?'🦷':'🌈'):'⚔';
  $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
  $('hint').textContent=power?(animal.native?'Same turtle moves. Twice the size, twice the damage!':animal.effect==='dash'?'Attack zips to the nearest enemy. Chain Dash bites through up to six!':'Your random animal fills the screen with colorful attacks!'):s?.question?`Question time on ${s.children?.jj?'JJ’s':'Michelle’s'} device.`:host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
+ if(shielding)$('hint').textContent='Safe in your shell. Wait for the attack to pass!';
+ else if(!power&&!s?.question)$('hint').textContent=host?'Move right to bring the team. Shield / K blocks damage for 3s.':'Shield blocks damage for 3s. Recharges 10s after use.';
  $('cancel-questions').hidden=!host;
  const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();
@@ -173,7 +185,7 @@ function ui(){
  $('reset-game').disabled=!s?.ready||resetting||saving;
  $('reset-game').textContent=resetting?'Resetting?':'Reset Game';
  for(const button of document.querySelectorAll('[data-update-game]')){button.disabled=updating||resetting||saving;if(updating)button.textContent='Updating...';}
- if(resetting||updating)for(const id of ['pause','save','questions','again','retry','reset-game','leave','attack','jump','power-attack'])$(id).disabled=true;
+ if(resetting||updating)for(const id of ['pause','save','questions','again','retry','reset-game','leave','attack','jump','power-attack','shield'])$(id).disabled=true;
  else $('leave').disabled=false;
  if(host&&s?.ready)$('connection-message').hidden=true;
  if(!host){$('connection-message').hidden=online&&s?.ready;$('connection-message').textContent=online?'Dad is opening the original game…':'Waiting for Dad. Keep his game open; reconnecting…';}

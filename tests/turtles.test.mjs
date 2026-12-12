@@ -139,13 +139,13 @@ test('cancel and completion preserve an existing manual pause',()=>{
  const {e}=engine();e.pause(true);e.startQuestions();e.cancelQuestions();assert.equal(e.paused,true);assert.equal(e.powers.jj,0);
  finishQuestions(e);assert.equal(e.paused,true);e.pause(false);assert.equal(e.paused,false);
 });
-test('giant contact queues lethal native damage, without writing enemy HP or hitting distant lanes',()=>{
+test('animal contact queues lethal native damage, without writing enemy HP or hitting distant lanes',()=>{
  for(const role of ['jj','michelle']){
-  const {e,r}=engine();finishQuestions(e);enemy(r,{x:140,y:180});
+  const {e,r}=engine();finishQuestions(e);e.animalForms={jj:'dragon',michelle:'dragon'};enemy(r,{x:140,y:180});
   if(role==='jj'){put(r,0x478,110);put(r,0x47c,180);e.michelle.x=20;}else{e.michelle.x=110;e.michelle.y=180;put(r,0x478,20);}
   e.step(.05);assert.equal(word(r,0x91a),16);assert.equal(word(r,0x926),16);assert.equal(word(r,0x916),1);
  }
- const {e,r}=engine();finishQuestions(e);enemy(r,{x:140,y:130});e.michelle.x=140;e.michelle.y=190;put(r,0x478,140);put(r,0x47c,190);e.step(.05);assert.equal(word(r,0x916),0);
+ const {e,r}=engine();finishQuestions(e);e.animalForms={jj:'dragon',michelle:'dragon'};enemy(r,{x:140,y:130});e.michelle.x=140;e.michelle.y=190;put(r,0x478,140);put(r,0x47c,190);e.step(.05);assert.equal(word(r,0x916),0);
 });
 test('both children send full-screen swarms, with cooldowns and native HP ownership preserved',()=>{
  for(const role of ['jj','michelle']){
