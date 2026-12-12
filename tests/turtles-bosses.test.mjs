@@ -16,23 +16,33 @@ test('Neon Night-Riders hoverboard combat stays playable while menus and paused 
  const r=fixture();for(const event of [22,23,24]){put(r,0x82,7);put(r,0x70,event);assert.equal(readWorld(r).active,true);put(r,0x6a,1);assert.equal(readWorld(r).active,false);put(r,0x6a,0);}
  put(r,0x82,0);put(r,0x70,22);assert.equal(readWorld(r).active,false);
 });
-test('every boss gets exactly 50x HP once, survives a whole-health animal hit, and saves without multiplying again',()=>{
+test('every boss gets the reduced health boost once, survives a whole-health animal hit, and saves without multiplying again',()=>{
  for(const type of Object.keys(BOSSES).map(Number)){
-  const r=fixture(type),b=new BossBattles();b.sync(r);assert.equal(word(r,0x91a),6400,BOSSES[type]);
-  b.sync(r);assert.equal(word(r,0x91a),6400);
+  const r=fixture(type),b=new BossBattles();b.sync(r);assert.equal(word(r,0x91a),1067,BOSSES[type]);
+  b.sync(r);assert.equal(word(r,0x91a),1067);
   const target=readWorld(r).enemies[0];assert.equal(target.boss,true);
   if(type!==0x14a){assert.equal(queueCompanionHit(r,target,target,target.hp),true);assert.equal(word(r,0x926),16);}
-  put(r,0x91a,6100);b.sync(r);const restored=new BossBattles();restored.restore(b.save(),readWorld(r),r);restored.sync(r);assert.equal(word(r,0x91a),6100);assert.equal(restored.records.get(0x8d0).max,6400);
+  put(r,0x91a,767);b.sync(r);const restored=new BossBattles();restored.restore(b.save(),readWorld(r),r);restored.sync(r);assert.equal(word(r,0x91a),767);assert.equal(restored.records.get(0x8d0).max,1067);
  }
 });
 test('boss initialization, ordinary enemies, slot reuse, and level changes do not get health multiplied accidentally',()=>{
- const r=fixture(),b=new BossBattles();put(r,0x8e6,0);b.sync(r);assert.equal(word(r,0x91a),128);put(r,0x8e6,1);b.sync(r);assert.equal(word(r,0x91a),6400);
+ const r=fixture(),b=new BossBattles();put(r,0x8e6,0);b.sync(r);assert.equal(word(r,0x91a),128);put(r,0x8e6,1);b.sync(r);assert.equal(word(r,0x91a),1067);
  put(r,0x8e4,352);put(r,0x91a,16);b.sync(r);assert.equal(word(r,0x91a),16);assert.equal(b.records.size,0);
- put(r,0x8e4,0x146);put(r,0x91a,96);b.sync(r);assert.equal(word(r,0x91a),4800);put(r,0x82,1);put(r,0x8e4,0);b.sync(r);assert.equal(b.records.size,0);assert.equal(b.rush.units.length,0);
+ put(r,0x8e4,0x146);put(r,0x91a,96);b.sync(r);assert.equal(word(r,0x91a),800);put(r,0x82,1);put(r,0x8e4,0);b.sync(r);assert.equal(b.records.size,0);assert.equal(b.rush.units.length,0);
+});
+
+test('Baxter starts at 800 HP and old saves retain their damage percentage after a single migration',()=>{
+ const fresh=fixture(),boss=new BossBattles();put(fresh,0x91a,96);boss.sync(fresh);assert.equal(word(fresh,0x91a),800);assert.equal(boss.records.get(0x8d0).max,800);
+ for(const [oldHP,newHP]of [[4800,800],[3600,600],[2400,400],[1200,200],[1,1],[0,0],[65535,65535]]){
+  const r=fixture(),b=new BossBattles();put(r,0x91a,oldHP);
+  const saved={level:0,records:[{slot:0x8d0,type:0x144,max:4800,hp:4800,half:true,clock:12}]};
+  b.restore(saved,readWorld(r),r);b.sync(r);assert.equal(word(r,0x91a),newHP);assert.equal(b.records.get(0x8d0).max,800);assert.equal(b.records.get(0x8d0).clock,12);assert.equal(b.records.get(0x8d0).half,true);assert.equal(saved.records[0].max,4800);
+  for(let i=0;i<3;i++){const next=b.save();assert.equal(next.healthVersion,2);b.restore(next,readWorld(r),r);b.sync(r);assert.equal(word(r,0x91a),newHP);assert.equal(b.records.get(0x8d0).max,800);}
+ }
 });
 test('half health starts one 60-second stream on both sides; later arrivals survive screen attacks and save/load',()=>{
  const r=fixture(),b=new BossBattles();b.sync(r);const w=readWorld(r);let notices=0;const step=dt=>b.step(dt,w,r,[],()=>false,()=>notices++);
- put(r,0x91a,3200);b.sync(r);step(.01);assert.equal(notices,1);assert.equal(b.rush.units.length,150);assert.equal(b.rushLeft,60);assert.equal(b.rush.units.at(-1).delay,60);assert.equal(new Set(b.rush.units.map(u=>u.side)).size,2);
+ put(r,0x91a,533);b.sync(r);step(.01);assert.equal(notices,1);assert.equal(b.rush.units.length,150);assert.equal(b.rushLeft,60);assert.equal(b.rush.units.at(-1).delay,60);assert.equal(new Set(b.rush.units.map(u=>u.side)).size,2);
  for(let i=0;i<1199;i++){step(.05);b.rush.step(.05,w,[],()=>{});for(const e of b.rush.targets)b.rush.hit(e,e,100);}
  assert.ok(b.rush.units.some(u=>u.delay>0));assert.ok(b.rush.remaining>0);assert.equal(b.rush.units.length,150);
  const restored=new BossBattles();restored.restore(b.save(),w,r);restored.sync(r);assert.equal(restored.records.get(0x8d0).half,true);assert.equal(restored.rush.units.length,150);assert.ok(restored.rushLeft>0);

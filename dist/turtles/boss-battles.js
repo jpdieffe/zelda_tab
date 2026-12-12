@@ -2,6 +2,8 @@ import {BOSSES,isBoss} from './boss-info.js';
 import {word,put,readPlayer} from './native-memory.js';
 import {Ambush} from './ambush.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// Reduce the original family boost sixfold: Baxter's native 96 HP becomes 800.
+const HEALTH_VERSION=2,healthScale=50/6;
 export class BossBattles{
  constructor(){this.clear();}
  clear(){this.level=null;this.records=new Map();this.rush=new Ambush();this.rushLeft=0;this.missiles=[];this.blasts=[];this.hurt={};}
@@ -14,7 +16,7 @@ export class BossBattles{
    if(old&&old.type===p.type){old.hp=p.hp;continue;}
    // State zero is native initialization; Krang sets his difficulty HP there.
    if(!p.state||!p.hp||p.hp>0x7fff)continue;
-   const max=Math.min(32767,p.hp*50);put(r,slot+0x4a,max);
+   const max=clamp(Math.round(p.hp*healthScale),1,32767);put(r,slot+0x4a,max);
    this.records.set(slot,{slot,type:p.type,max,hp:max,half:false,clock:0,special:null});
   }
  }
@@ -51,13 +53,17 @@ export class BossBattles{
   this.missiles=this.missiles.filter(m=>m.life>0&&m.x>-30&&m.x<286&&m.y>50&&m.y<245);
  }
  get danger(){return this.missiles.length>0||this.blasts.length>0||[...this.records.values()].some(b=>b.special);}
- save(){return {level:this.level,records:[...this.records.values()].map(b=>({...b,special:null})),rushLeft:this.rushLeft,rush:this.rush.units.map(u=>({...u}))};}
+ save(){return {healthVersion:HEALTH_VERSION,level:this.level,records:[...this.records.values()].map(b=>({...b,special:null})),rushLeft:this.rushLeft,rush:this.rush.units.map(u=>({...u}))};}
  restore(data,world,r){
   this.clear();this.level=world.level;
   if(data?.level!==world.level)return;
   for(const b of data.records||[]){
    if(!Number.isInteger(b.slot)||b.slot<0x8d0||b.slot>=0xcc0||(b.slot-0x8d0)%0x70||!isBoss(b.type)||word(r,b.slot+0x14)!==b.type||!Number.isFinite(b.max)||b.max<1||b.max>32767)continue;
-   this.records.set(b.slot,{slot:b.slot,type:b.type,max:b.max,hp:word(r,b.slot+0x4a),half:b.half===true,clock:clamp(Number(b.clock)||0,0,30),special:null});
+   const max=data.healthVersion===HEALTH_VERSION?b.max:Math.max(1,Math.round(b.max/6));
+   let hp=word(r,b.slot+0x4a);
+   // Preserve damage already dealt, and never revive a defeated native boss.
+   if(data.healthVersion!==HEALTH_VERSION&&hp>0&&hp<=0x7fff){hp=clamp(Math.round(hp*max/b.max),1,max);put(r,b.slot+0x4a,hp);}
+   this.records.set(b.slot,{slot:b.slot,type:b.type,max,hp,half:b.half===true,clock:clamp(Number(b.clock)||0,0,30),special:null});
   }
   if(Array.isArray(data.rush)&&data.rush.length<=600){
    this.rush.units=data.rush.filter(u=>['x','y','hp','delay','speed'].every(k=>Number.isFinite(u[k]))).map(u=>({...u,ambush:true}));this.rush.level=world.level;this.rush.previous=world;this.rushLeft=clamp(Number(data.rushLeft)||0,0,60);

@@ -17,12 +17,12 @@ try{
  await page.screenshot({path:'test-results/boss-level-selector-phone.png'});
  await page.evaluate(async()=>{const e=__turtles.engine,{stateBlock,put}=await import(new URL('./native-memory.js',document.baseURI)),state=new Uint8Array(await (await fetch('./assets/family-start.bin')).arrayBuffer()),r=stateBlock(state,'RAM',131072);put(r,0x82,2);put(r,0x8a,2);for(const a of [0x84,0x86,0x72,0x74,0x76,0x78,0x1870])put(r,a,0);put(r,0x70,5);e.connect('michelle',true);await e.restore({state});});
  await page.waitForFunction(()=>__turtles.engine.world.enemies.some(e=>e.type===0x14a&&e.state===4),null,{timeout:25000});
- assert.equal(await page.evaluate(()=>__turtles.engine.world.enemies.find(e=>e.type===0x14a).hp),4800);
+ assert.equal(await page.evaluate(()=>__turtles.engine.world.enemies.find(e=>e.type===0x14a).hp),800);
  for(const role of ['jj','michelle']){
   await page.waitForFunction(()=>__turtles.engine.world.enemies.some(e=>e.type===0x14a&&[4,7].includes(e.state)&&!e.cooldown&&!e.hit),null,{timeout:15000});
   const before=await page.evaluate(role=>{const e=__turtles.engine;e.animalForms[role]='dragon';e.powers[role]=45;e.powerCooldowns[role]=0;const hp=e.world.enemies.find(e=>e.type===0x14a).hp;e.action(role,'power');return hp;},role);
   await page.waitForFunction(hp=>__turtles.engine.world.enemies.some(e=>e.type===0x14a&&e.hp<hp),before,{timeout:5000});
-  const after=await page.evaluate(()=>__turtles.engine.world.enemies.find(e=>e.type===0x14a).hp);assert.ok(after>=before-16);console.log('PASS 50x native boss survives',role,'animal attack',before,'->',after);
+  const after=await page.evaluate(()=>__turtles.engine.world.enemies.find(e=>e.type===0x14a).hp);assert.ok(after>=before-16);console.log('PASS reduced-health native boss survives',role,'animal attack',before,'->',after);
  }
  await page.evaluate(()=>{const e=__turtles.engine;e.powers={jj:0,michelle:0};e.effects=[];const b=e.bosses.records.get(0x8d0);e.ram[0x91a]=(b.max/2)&255;e.ram[0x91b]=(b.max/2)>>8;});
  await page.waitForFunction(()=>__turtles.engine.bosses.rush.units.length===150);
@@ -30,7 +30,19 @@ try{
  await page.waitForTimeout(2000);assert.ok(await page.evaluate(()=>__turtles.engine.bosses.rush.targets.some(u=>u.side<0)));console.log('PASS half-health native boss starts 60-second reinforcements from both sides');
  await page.evaluate(async()=>{const e=__turtles.engine,{storeSave,getSave}=await import(new URL('./native-storage.js',document.baseURI));await storeSave(e.save());window.bossSave=await getSave();window.bossHP=e.bosses.records.get(0x8d0).hp;});
  await page.evaluate(async()=>{await __turtles.engine.restore(window.bossSave);});
- assert.equal(await page.evaluate(()=>__turtles.engine.bosses.records.get(0x8d0).max),4800);assert.ok(await page.evaluate(()=>__turtles.engine.bosses.records.get(0x8d0).hp<=window.bossHP));assert.ok(await page.evaluate(()=>__turtles.engine.bosses.rush.units.length===150));console.log('PASS boss HP and half-health wave survive native save/load without multiplying again');
+ assert.equal(await page.evaluate(()=>__turtles.engine.bosses.records.get(0x8d0).max),800);assert.ok(await page.evaluate(()=>__turtles.engine.bosses.records.get(0x8d0).hp<=window.bossHP));assert.ok(await page.evaluate(()=>__turtles.engine.bosses.rush.units.length===150));console.log('PASS boss HP and half-health wave survive native save/load without multiplying again');
+ // Recreate an older 4800-HP save and restore it through the real emulator.
+ await page.evaluate(async()=>{
+  const e=__turtles.engine,{stateBlock,put,word}=await import(new URL('./native-memory.js',document.baseURI)),saved=structuredClone(window.bossSave),r=stateBlock(saved.state,'RAM',131072);
+  delete saved.family.bosses.healthVersion;
+  for(const b of saved.family.bosses.records){b.max*=6;b.hp*=6;put(r,b.slot+0x4a,word(r,b.slot+0x4a)*6);}
+  await e.restore(saved);
+ });
+ assert.equal(await page.evaluate(()=>__turtles.engine.bosses.records.get(0x8d0).max),800);
+ assert.ok(await page.evaluate(()=>__turtles.engine.bosses.records.get(0x8d0).hp<=window.bossHP));
+ assert.ok(await page.evaluate(()=>__turtles.engine.bosses.records.get(0x8d0).hp>window.bossHP-32));
+ assert.equal(await page.evaluate(()=>__turtles.engine.save().family.bosses.healthVersion),2);
+ console.log('PASS old 4800-HP save migrates to 800 HP while retaining damage and reinforcements');
  await page.evaluate(()=>{__turtles.engine.bosses.records.get(0x8d0).clock=29.95;});
  await page.waitForFunction(()=>__turtles.engine.bosses.records.get(0x8d0).special?.age>2.1);
  await page.screenshot({path:'test-results/boss-giant-screen.png'});
