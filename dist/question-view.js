@@ -36,7 +36,7 @@ export class QuestionView {
     if(changed){
       this.pending=false;this.panel.dataset.player=question.role;this.panel.dataset.kind=question.kind;
       if(this.buttons.length!==question.choices.length)this.makeButtons(question.choices.length);
-      document.getElementById('quiz-turn').textContent=question.phase==='ready'?'Learning magic · JJ and Michelle':`${question.name}’s turn · ${question.number} of ${question.total}`;
+      document.getElementById('quiz-turn').textContent=question.phase==='ready'?`Learning magic · ${question.teamNames||'JJ and Michelle'}`:`${question.name}’s turn · ${question.number} of ${question.total}`;
       document.getElementById('quiz-title').textContent=question.phase==='ready'?'Get ready for questions':question.phase==='retry'?'Try again!':question.phase==='feedback'?(question.giant?'Team magic!':'You did it!'):question.kind==='math'?'A little number magic':question.kind==='word'?'Find the sight word':question.kind==='number'?'Find the number':'Find the letter';
       document.getElementById('quiz-prompt').textContent=question.prompt;
       document.getElementById('quiz-feedback').textContent=question.feedback;

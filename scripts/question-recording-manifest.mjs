@@ -5,13 +5,13 @@ import {mathFacts} from '../dist/learning.js';
 import {ANIMALS} from '../dist/turtles/animals.js';
 import {TEAM_REWARDS} from '../dist/turtles/team-rewards.js';
 import {RampageQuestions} from '../dist/turtles/rampage-questions.js';
-const texts=new Set(['JJ, I will read the questions on this tablet.']);
+const texts=new Set(['JJ, I will read the questions on this tablet.','Michelle, I will read the questions on this tablet.']);
 for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')texts.add(`JJ, find the letter ${letter}.`);
 for(let n=0;n<=10;n++)texts.add(`JJ, find the number ${n}.`);
 for(const {a,b,operator}of mathFacts())texts.add(`Michelle, what is ${a} ${operator==='+'?'plus':'minus'} ${b}?`);
-for(const reward of Object.keys(TEAM_REWARDS))for(const form of Object.keys(ANIMALS)){
- const q=new RampageQuestions();q.start({jj:form,michelle:form},reward);texts.add(q.snapshot().speech);
- for(let index=0;index<2;index++){
+for(const players of [['jj','michelle'],['jj'],['michelle']])for(const reward of Object.keys(TEAM_REWARDS))for(const form of Object.keys(ANIMALS)){
+ const q=new RampageQuestions();q.start({jj:form,michelle:form},reward,players);texts.add(q.snapshot().speech);
+ for(let index=0;index<players.length;index++){
   q.round.index=index;q.round.phase='feedback';texts.add(q.snapshot().speech);
   q.round.phase='retry';const speech=q.snapshot().speech;
   texts.add(speech.slice(0,-q.round.questions[index].speech.length).trim());

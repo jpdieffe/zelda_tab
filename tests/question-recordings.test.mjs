@@ -27,9 +27,10 @@ test('all current letter, number and math prompts have non-silent playable recor
 });
 test('ready screens, retries and every animal/team reward can speak without Android TTS',()=>{
  recorded('JJ, I will read the questions on this tablet.');
- for(const reward of Object.keys(TEAM_REWARDS))for(const form of Object.keys(ANIMALS)){
-  const q=new RampageQuestions();q.start({jj:form,michelle:form},reward);recorded(q.snapshot().speech);
-  for(let index=0;index<2;index++)for(const phase of ['question','retry','feedback']){q.round.index=index;q.round.phase=phase;recorded(q.snapshot().speech);}
+ recorded('Michelle, I will read the questions on this tablet.');
+ for(const players of [['jj','michelle'],['jj'],['michelle']])for(const reward of Object.keys(TEAM_REWARDS))for(const form of Object.keys(ANIMALS)){
+  const q=new RampageQuestions();q.start({jj:form,michelle:form},reward,players);recorded(q.snapshot().speech);
+  for(let index=0;index<players.length;index++)for(const phase of ['question','retry','feedback']){q.round.index=index;q.round.phase=phase;recorded(q.snapshot().speech);}
  }
  assert.equal(questionRecordings('An unknown prompt'),null);
 });

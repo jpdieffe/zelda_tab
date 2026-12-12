@@ -52,7 +52,7 @@ async function host(){
 }
 function choose(role){session.role=role;session.state=null;controls();if(role==='dad')host().catch(error=>{status(error.message);$('connection-message').hidden=false;$('connection-message').textContent=error.message;});else{show('join');$('join-title').textContent=roles[role];$('code').value=normalizeCode(query.get('code')||'');}}
 for(const button of document.querySelectorAll('button[data-role]'))button.onclick=()=>choose(button.dataset.role);
-$('join-form').onsubmit=e=>{e.preventDefault();const code=normalizeCode($('code').value);if(!validCode(code)){status('Enter Dad’s two-letter code.');return;}$('room').textContent='CODE '+code;try{if(session.role==='jj')enableQuestionVoice();connect(code);}catch(error){status(error.message);}};
+$('join-form').onsubmit=e=>{e.preventDefault();const code=normalizeCode($('code').value);if(!validCode(code)){status('Enter Dad’s two-letter code.');return;}$('room').textContent='CODE '+code;try{enableQuestionVoice();connect(code);}catch(error){status(error.message);}};
 $('back').onclick=()=>{session.connection?.close();session.role=null;show('home');};
 function sendInput(){
  if(!session.role||resetting||updating)return;let x=vector.x+(keyboard.has('ArrowRight')||keyboard.has('d')?1:0)-(keyboard.has('ArrowLeft')||keyboard.has('a')?1:0),y=vector.y+(keyboard.has('ArrowDown')||keyboard.has('s')?1:0)-(keyboard.has('ArrowUp')||keyboard.has('w')?1:0);const d=Math.max(1,Math.hypot(x,y));const data={type:'input',x:x/d,y:y/d,attack:attackHeld||keyboard.has(' ')};
@@ -75,9 +75,9 @@ function questionAction(type,token,index){release();if(session.role==='dad'){ses
 const quiz=new QuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
 function enableQuestionVoice(){
  if(quiz.question){quiz.speak();return;}
- speakQuestion('JJ, I will read the questions on this tablet.',()=>status('Tap Hear again when a question appears to turn on its voice.'));
+ speakQuestion(`${session.role==='michelle'?'Michelle':'JJ'}, I will read the questions on this tablet.`,()=>status('Tap Hear again when a question appears to turn on its voice.'));
 }
-const speak=quiz.speak.bind(quiz);quiz.speak=()=>{if(session.role==='jj'||session.role==='dad'&&!session.state?.children?.jj)speak();};
+const speak=quiz.speak.bind(quiz);quiz.speak=()=>{const children=session.state?.children;const reader=children?.jj?'jj':children?.michelle?'michelle':'dad';if(session.role===reader)speak();};
 $('quiz-listen').onclick=speak;
 $('questions').onclick=()=>{release();session.engine?.startQuestions();broadcast();};
 const rewardButton=document.createElement('button');rewardButton.id='reward-choice';rewardButton.onclick=()=>{action('reward');broadcast();};$('questions').before(rewardButton);
@@ -141,12 +141,12 @@ document.addEventListener('visibilitychange',()=>{release();if(document.hidden&&
 window.addEventListener('pagehide',()=>{stopQuestionAudio();release();save();});
 $('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();try{await screen.orientation?.lock?.('landscape');}catch{}}catch{status('Use browser full-screen or home-screen mode.');}};
 function phoneAudio(enabled){const al=session.engine?.gm.Module.AL?.currentCtx;if(!al)return;try{if(enabled)al.gain.connect(al.audioCtx.destination);else al.gain.disconnect(al.audioCtx.destination);}catch{}}
-$('sound').onclick=()=>{const v=$('remote-video');v.muted=!v.muted;if(!v.muted&&session.role==='jj')enableQuestionVoice();v.play().catch(()=>{});$('sound').textContent=v.muted?'Sound on':'Sound off';session.connection?.send({type:'audio',enabled:!v.muted});};
+$('sound').onclick=()=>{const v=$('remote-video');v.muted=!v.muted;if(!v.muted)enableQuestionVoice();v.play().catch(()=>{});$('sound').textContent=v.muted?'Sound on':'Sound off';session.connection?.send({type:'audio',enabled:!v.muted});};
 function broadcast(){if(session.role==='dad'&&session.engine){session.state=session.engine.snapshot();session.connection?.send({type:'state',state:session.state});}}
 function ui(){
  const s=session.state,host=session.role==='dad',online=host||session.connected&&performance.now()-session.lastState<4000;
  $('pause').textContent=s?.paused?'Resume':'Pause';$('pause').disabled=!s?.ready||!!s?.question;$('save').disabled=!s?.ready;
- $('questions').disabled=!s?.active||!!s?.question||s?.dadDead;
+ $('questions').disabled=!s?.active||!!s?.question||s?.dadDead||!s?.children?.jj&&!s?.children?.michelle;
  rewardButton.textContent='Reward: '+(TEAM_REWARDS[s?.rewardChoice]?.name||'Animal powers')+' ↻';
  rewardButton.disabled=!host||!s?.active||s?.paused||resetting||updating;
  $('again').disabled=$('retry').disabled=!!s?.question;
@@ -164,7 +164,7 @@ function ui(){
  $('attack').querySelector('small').textContent=power?animal.melee+(altWait>0?' '+Math.ceil(altWait)+'s':''):'ATTACK';
  $('attack').querySelector('span').textContent=power&&animal.altEffect?(animal.altEffect==='crunch'?'🦷':'🌈'):'⚔';
  $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
- $('hint').textContent=power?(animal.native?'Same turtle moves. Twice the size, twice the damage!':animal.effect==='dash'?'Attack zips to the nearest enemy. Chain Dash bites through up to six!':'Your random animal fills the screen with colorful attacks!'):s?.question?'Question time on JJ’s tablet.':host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
+ $('hint').textContent=power?(animal.native?'Same turtle moves. Twice the size, twice the damage!':animal.effect==='dash'?'Attack zips to the nearest enemy. Chain Dash bites through up to six!':'Your random animal fills the screen with colorful attacks!'):s?.question?`Question time on ${s.children?.jj?'JJ’s':'Michelle’s'} device.`:host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
  $('cancel-questions').hidden=!host;
  const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();

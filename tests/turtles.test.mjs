@@ -73,6 +73,48 @@ function finishQuestions(e){
   assert.equal(e.questionAction(role,'next',e.questions.token()),true);
  }
 }
+
+test('either child alone earns each reward after only their own question',()=>{
+ for(const role of ['jj','michelle'])for(const reward of ['animal','heal','ambush']){
+  const {e}=engine(),absent=role==='jj'?'michelle':'jj',absentName=absent==='jj'?'JJ':'Michelle';e.connect(absent,false);e.rewardChoice=reward;
+  assert.deepEqual(e.players,['dad',role]);assert.equal(e.startQuestions(),true);
+  const ready=e.questions.snapshot();assert.equal(ready.total,1);assert.equal(ready.role,role);
+  for(const text of [ready.prompt,ready.speech,ready.feedback,ready.teamNames])assert.ok(!text.includes(absentName),text);
+  const token=e.questions.token();assert.equal(e.questionAction(absent,'next',token),false);assert.equal(e.questionAction(role,'next',token),true);
+  const q=e.questions.round.questions[0];assert.equal(q.role,role);
+  assert.equal(e.questionAction(role,'answer',e.questions.token(),q.choices.findIndex(c=>c!==q.answer)),true);
+  assert.equal(e.questionAction(role,'next',e.questions.token()),true);
+  assert.equal(e.questionAction(role,'answer',e.questions.token(),q.choices.indexOf(q.answer)),true);
+  assert.equal(e.questions.snapshot().total,1);assert.equal(e.questionAction(role,'next',e.questions.token()),true);
+  assert.equal(e.questions.round,null);assert.equal(e.paused,false);assert.equal(e.powers[absent],0);
+  if(reward==='animal')assert.equal(e.powers[role],45);
+  if(reward==='ambush')assert.equal(e.ambush.remaining,50);
+  if(reward==='heal')assert.equal(e.world.dad.hp,48);
+ }
+});
+
+test('no children means no questions; departures cancel stale turns and clear attacks',()=>{
+ const {e}=engine();e.startQuestions();const oldToken=e.questions.token();
+ e.powers.michelle=30;e.michelle.attack=.3;e.effects.push({role:'michelle',type:'swarm'});e.snakeDashes.michelle={};
+ e.connect('michelle',false);assert.equal(e.questions.round,null);assert.equal(e.paused,false);assert.equal(e.powers.michelle,0);assert.equal(e.michelle.attack,0);assert.equal(e.effects.length,0);assert.equal(e.snakeDashes.michelle,null);
+ e.input('michelle',{x:1,y:1,attack:true});assert.equal(e.inputs.michelle.attack,false);
+ e.startQuestions();assert.equal(e.questionAction('jj','next',oldToken),false);assert.equal(e.questions.snapshot().total,1);
+ e.connect('jj',false);assert.equal(e.startQuestions(),false);assert.equal(e.paused,false);
+ e.connect('michelle',true);assert.equal(e.startQuestions(),true);assert.equal(e.questions.snapshot().role,'michelle');
+ e.connect('jj',true);assert.equal(e.questions.snapshot().total,1,'joining waits until the next round');
+ e.cancelQuestions();e.startQuestions();assert.equal(e.questions.snapshot().total,2);
+});
+
+test('canvas draws only connected turtles, names and health bars',()=>{
+ for(const child of ['jj','michelle',null]){
+  const {e}=engine(),labels=[],sprites=[];for(const role of ['jj','michelle'])e.connect(role,role===child);
+  const context=new Proxy({measureText:text=>({width:text.length*6}),fillText:text=>labels.push(text)}, {get:(target,key)=>key in target?target[key]:()=>{}});
+  e.canvas={getContext:()=>context};e.emulator={canvas:{width:512,height:448}};e.gm.getVideoDimensions=()=>4/3;e.sprite=(slot,type)=>{sprites.push(type);return {};};e.don={idle:[{}]};e.bosses.draw=()=>{};e.draw();
+  assert.ok(labels.includes('DAD'));assert.ok(sprites.includes(8));
+  assert.equal(labels.includes('JJ'),child==='jj');assert.equal(labels.includes('JJ · LEO'),child==='jj');assert.equal(sprites.includes(2),child==='jj');
+  assert.equal(labels.includes('MICHELLE'),child==='michelle');assert.equal(labels.includes('MICHELLE · DON'),child==='michelle');
+ }
+});
 test('questions pause native play; retries earn both powers; stale and wrong-role answers fail',()=>{
  const {e}=engine();assert.equal(e.startQuestions(),true);assert.equal(e.startQuestions(),false);e.pause(false);assert.equal(e.paused,true);
  let token=e.questions.token();assert.equal(e.questionAction('michelle','next',token),false);e.questionAction('jj','next',token);assert.equal(e.questionAction('jj','next',token),false);

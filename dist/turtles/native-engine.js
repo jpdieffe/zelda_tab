@@ -111,8 +111,18 @@ export class NativeEngine{
   }finally{this.resetting=false;this.pause(wasPaused);}
  }
  say(text,seconds=2.5){this.notice=text;this.noticeLeft=seconds;}
- connect(role,value){if(!this.inputs[role])return;this.connected[role]=value;this.inputs[role]=input();if(role==='jj')this.assist.jj=null;}
- input(role,data){if(!this.inputs[role]||!Number.isFinite(data.x)||!Number.isFinite(data.y))return;const x=clamp(data.x,-1,1),y=clamp(data.y,-1,1),d=Math.max(1,Math.hypot(x,y));this.inputs[role]={x:x/d,y:y/d,attack:data.attack===true,at:performance.now()};}
+ get children(){return ['jj','michelle'].filter(role=>this.connected[role]);}
+ get players(){return ['dad',...this.children];}
+ connect(role,value){
+  if(!this.inputs[role])return;const joined=value&&!this.connected[role];this.connected[role]=value;this.inputs[role]=input();if(role==='jj')this.assist.jj=null;
+  if(joined&&role==='michelle'&&this.world)Object.assign(this.michelle,{x:clamp(this.world.dad.x+30,16,240),y:this.world.dad.y});
+  if(value||role==='dad')return;
+  this.powers[role]=0;this.powerCooldowns[role]=0;this.meleeCooldowns[role]=0;this.attackAnimations[role]=0;this.animalAttacks[role]=null;this.snakeDashes[role]=null;this.effects=this.effects.filter(f=>f.role!==role);
+  if(role==='jj'){this.attackPulse.jj=0;this.jumpPulse.jj=0;this.syncGiantDamage(false);if(this.ready)this.applyKeys(1,new Set());}
+  else Object.assign(this.michelle,{attack:0,jump:0,z:0});
+  if(this.questions.round?.questions.some(q=>q.role===role)){this.cancelQuestions();this.say('Team changed. Start Questions again for the players here.',4);}
+ }
+ input(role,data){if(!this.inputs[role]||!this.connected[role]||!Number.isFinite(data.x)||!Number.isFinite(data.y))return;const x=clamp(data.x,-1,1),y=clamp(data.y,-1,1),d=Math.max(1,Math.hypot(x,y));this.inputs[role]={x:x/d,y:y/d,attack:data.attack===true,at:performance.now()};}
  get waves(){return [this.ambush,this.bosses.rush];}
  get enemies(){return [...(this.world?.enemies||[]),...this.waves.flatMap(w=>w.targets)];}
  nearest(p){return this.enemies.reduce((best,e)=>!best||distance(p,e)<distance(p,best)?e:best,null);}
@@ -136,6 +146,7 @@ export class NativeEngine{
  stepAmbush(dt){
   for(const role of ['dad','jj','michelle'])this.ambushHurtCooldowns[role]=Math.max(0,this.ambushHurtCooldowns[role]-dt);
   for(const role of ['dad','jj']){
+   if(!this.connected[role])continue;
    const p=this.world[role];this.ambushHitCooldowns[role]=Math.max(0,this.ambushHitCooldowns[role]-dt);
    if(this.pendingHeal[role]&&!p.dead&&p.type){put(this.ram,p.slot+0x4a,role==='dad'?48:80);delete this.pendingHeal[role];}
    const weapon=readWeapon(this.ram,role);
@@ -153,15 +164,16 @@ export class NativeEngine{
  }
  startQuestions(){
   if(!this.ready||!this.world?.active||this.world.dad.dead||this.questions.round)return false;
+  const children=this.children;if(!children.length){this.say('JJ or Michelle can join to answer questions.');return false;}
   if(this.rewardChoice==='ambush'&&this.ambush.remaining){this.say('Finish this ambush before starting another.');return false;}
   const forms={...this.animalForms};
-  if(this.rewardChoice==='animal')for(const role of ['jj','michelle'])forms[role]=this.animalRewards.next(role,forms[role]);
-  this.questionWasPaused=this.paused;this.questions.start(forms,this.rewardChoice);this.pause(true);return true;
+  if(this.rewardChoice==='animal')for(const role of children)forms[role]=this.animalRewards.next(role,forms[role]);
+  this.questionWasPaused=this.paused;this.questions.start(forms,this.rewardChoice,children);this.pause(true);return true;
  }
  questionAction(role,type,token,index){
   const r=this.questions.round;if(!r||!this.connected[role])return false;
   // Both children can use JJ's shared tablet; Michelle's phone answers her own turn.
-  if(!['dad','jj'].includes(role)&&!(role==='michelle'&&r.questions[r.index].role==='michelle'&&r.phase!=='ready'))return false;
+  if(!['dad','jj'].includes(role)&&!(role==='michelle'&&r.questions[r.index].role==='michelle'&&(r.phase!=='ready'||r.questions.length===1)))return false;
   if(type==='answer')return this.questions.answer(token,index);
   if(type!=='next')return false;
   const reward=r.reward,earned=this.questions.advance(token);if(!earned)return false;
@@ -352,7 +364,7 @@ export class NativeEngine{
   c.drawImage(source,(source.width-sw)/2,(source.height-sh)/2,sw,sh,0,0,512,448);
   const w=this.world;if(w?.mode===6&&[9,10,11,22,23,24].includes(w.event)){
    for(const wave of this.waves)wave.draw(c,this.time,this.forms);
-   const actors=[{...w.dad,role:'dad'},{...w.jj,role:'jj'},{...this.michelle,role:'michelle'}].sort((a,b)=>a.y-b.y);
+   const actors=this.players.map(role=>({... (role==='michelle'?this.michelle:w[role]),role})).sort((a,b)=>a.y-b.y);
    for(const p of actors){if(p.role==='michelle'&&p.respawn||p.role!=='michelle'&&(!p.type||!p.frame))continue;
     if(p.role==='michelle'&&ridingStage(w.level))drawSurfboard(c,p,this.time,!!this.powers.michelle,w.level===7);
     if(this.snakeDashes[p.role])drawSnakeTrail(c,this.snakeDashes[p.role].trail);
@@ -364,7 +376,7 @@ export class NativeEngine{
     const color=p.role==='dad'?'#ff7777':p.role==='jj'?'#7ac1ff':'#dcabff';c.font='bold 12px monospace';c.textAlign='center';c.fillStyle='#10121c';const name=p.role==='dad'?'DAD':p.role==='jj'?'JJ':'MICHELLE',width=c.measureText(name).width+8;c.fillRect(p.x*2-width/2,(p.y+p.z)*2-(this.powers[p.role]?(this.animalForms[p.role]==='cobra'?80:210):108),width,16);c.fillStyle=color;c.fillText(name,p.x*2,(p.y+p.z)*2-(this.powers[p.role]?(this.animalForms[p.role]==='cobra'?68:198):96));
    }
    c.fillStyle='#101423';c.fillRect(0,0,512,64);c.textAlign='left';
-   for(const [i,role]of ['dad','jj','michelle'].entries()){const p=role==='michelle'?this.michelle:w[role],max=role==='dad'?48:role==='jj'?80:64,color=role==='dad'?'#f77171':role==='jj'?'#75b9ff':'#cd9cf7',x=8+i*170;c.fillStyle=color;c.font='bold 12px monospace';c.fillText(role==='dad'?'DAD · RAPH':role==='jj'?'JJ · LEO':'MICHELLE · DON',x,15);c.fillStyle='#394253';c.fillRect(x,23,150,8);c.fillStyle=color;c.fillRect(x,23,150*clamp(p.hp/max,0,1),8);c.font='10px monospace';c.fillText(this.powers[role]?`${animalFor(this.animalForms[role]).name.toUpperCase()} ${Math.ceil(this.powers[role])}s`:role==='dad'?`LIVES ${word(this.ram,0x1aa0)+1}`:'INFINITE LIVES',x,46);}
+   for(const [i,role]of this.players.entries()){const p=role==='michelle'?this.michelle:w[role],max=role==='dad'?48:role==='jj'?80:64,color=role==='dad'?'#f77171':role==='jj'?'#75b9ff':'#cd9cf7',x=8+i*170;c.fillStyle=color;c.font='bold 12px monospace';c.fillText(role==='dad'?'DAD · RAPH':role==='jj'?'JJ · LEO':'MICHELLE · DON',x,15);c.fillStyle='#394253';c.fillRect(x,23,150,8);c.fillStyle=color;c.fillRect(x,23,150*clamp(p.hp/max,0,1),8);c.font='10px monospace';c.fillText(this.powers[role]?`${animalFor(this.animalForms[role]).name.toUpperCase()} ${Math.ceil(this.powers[role])}s`:role==='dad'?`LIVES ${word(this.ram,0x1aa0)+1}`:'INFINITE LIVES',x,46);}
    for(const f of this.effects){if(f.type==='snakeTrail'){c.save();c.globalAlpha=f.left/.16;drawSnakeTrail(c,f.trail);c.restore();continue;}if(['crunch','rainbow','swarm'].includes(f.type)){drawScreenPower(c,f,this.time);continue;}if(['fire','laser','lightning','feather','shockwave','melee'].includes(f.type)){drawLockOn(c,f,this.time);continue;}c.fillStyle=f.type==='hit'?'#fff1a5':f.type==='heal'?'#ffa8c7':'#dbaaff';c.font='bold 25px monospace';c.textAlign='center';if(f.type==='hit')c.fillText('✦',f.x*2,f.y*2);else for(const p of actors)c.fillText(f.type==='heal'?'♥':'✦',p.x*2,p.y*2-100-(1-f.left)*30);}
   }
   if(this.ambush.remaining){c.fillStyle='#291a31dd';c.fillRect(145,66,222,20);c.fillStyle='#ffd999';c.font='bold 12px monospace';c.textAlign='center';c.fillText(`AMBUSH: ${this.ambush.remaining} / 50 LEFT`,256,80);}
