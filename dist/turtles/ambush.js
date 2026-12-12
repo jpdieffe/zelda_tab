@@ -1,4 +1,5 @@
 import {companionMinY,ridingStage} from './native-memory.js';
+import {spawnNativeSoldier,syncNativeSoldier} from './native-reinforcements.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*1.6);
 // Extra attackers have their own slots so a 50-soldier storm cannot overwrite
@@ -7,7 +8,7 @@ export class Ambush{
  constructor(){this.clear();}
  clear(){this.units=[];this.level=null;this.previous=null;this.completed=false;}
  get remaining(){return this.units.filter(e=>e.hp>0).length;}
- get targets(){return this.units.filter(e=>e.hp>0&&e.delay<=0&&e.x>=-32&&e.x<=288);}
+ get targets(){return this.units.filter(e=>!e.nativeSlot&&e.hp>0&&e.delay<=0&&e.x>=-32&&e.x<=288);}
  start(world,{count=50,duration=30,bothSides=false,append=false}={}){
   if(this.remaining&&!append)return false;if(!append)this.clear();this.completed=false;this.level=world.level;this.previous=world;
   const top=companionMinY(world);
@@ -18,16 +19,18 @@ export class Ambush{
   const e=this.units.find(e=>e===target);if(!e||e.hp<=0||e.delay>0||e.hit||Math.abs(e.x-source.x)>48||Math.abs(e.y-source.y)>18||Math.abs(e.z-(source.z||0))>30)return false;
   e.hp=Math.max(0,e.hp-damage);e.hit=.24;e.x+=source.face<0?-7:7;if(!e.hp)e.fade=.35;return true;
  }
- step(dt,world,players,hurt){
+ step(dt,world,players,hurt,native){
   if(this.level===null)return;
   if(world.level!==this.level){this.clear();return;}
   const old=this.previous;this.previous=world;
   const dx=old&&!ridingStage(world.level)?((world.cameraX-old.cameraX+32768)&65535)-32768:0;
   const dy=old&&!ridingStage(world.level)?((world.cameraY-old.cameraY+32768)&65535)-32768:0;
   for(const e of this.units){
+   if(native&&syncNativeSoldier(native.ram,e,dt))continue;
    e.fade=Math.max(0,e.fade-dt);if(e.hp<=0)continue;
    if(e.delay>0){e.delay=Math.max(0,e.delay-dt);if(e.delay===0)e.x=e.side<0?-24:280;continue;}
    e.x-=Math.abs(dx)<120?dx:0;e.y-=Math.abs(dy)<120?dy:0;
+   if(native&&e.x>=8&&e.x<=248){spawnNativeSoldier(native.ram,native.rom,e);continue;}
    e.hit=Math.max(0,e.hit-dt);e.strikeCooldown=Math.max(0,e.strikeCooldown-dt);e.attack=Math.max(0,e.attack-dt);
    const target=players.filter(p=>!p.dead&&!p.respawn).reduce((best,p)=>!best||distance(e,p)<distance(e,best)?p:best,null);
    if(!target)continue;
@@ -43,7 +46,7 @@ export class Ambush{
  }
  draw(c,time,forms){
   for(const e of [...this.units].sort((a,b)=>a.y-b.y)){
-   if(e.delay>0||e.hp<=0&&!e.fade||e.x>288)continue;
+   if(e.nativeSlot||e.delay>0||e.hp<=0&&!e.fade||e.x>288)continue;
    const frames= forms[e.type]?.frames||forms[352]?.frames;if(!frames?.length)continue;
    c.save();c.globalAlpha=e.hp>0?1:e.fade/.35;c.translate(Math.round(e.x)*2,Math.round(e.y)*2);
    c.fillStyle='#090f2266';c.beginPath();c.ellipse(0,0,20,6,0,0,Math.PI*2);c.fill();c.scale(e.face<0?-2:2,2);

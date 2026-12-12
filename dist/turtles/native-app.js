@@ -4,7 +4,8 @@ import {TEAM_REWARDS} from './team-rewards.js';
 import {Connection,roomCode,normalizeCode,validCode} from './network.js?v=original-1';
 import {ArrowPad} from '../arrow-pad.js?v=20261124-1';
 import {NativeEngine,validateState} from './native-engine.js?v=rampage-2';
-import {QuestionView,stopQuestionAudio,speakQuestion} from '../question-view.js?v=20261124-1';
+import {RewardQuestionView} from './reward-wheel.js';
+import {stopQuestionAudio,speakQuestion} from '../question-view.js?v=20261124-1';
 import {getSave,storeSave} from './native-storage.js?v=original-1';
 import {latestRelease,updateURL} from './updates.js';
 import {SHIELD_SECONDS,SHIELD_RECHARGE} from './shell-shield.js';
@@ -75,7 +76,7 @@ $('shield').title=`Hide in your shell for ${SHIELD_SECONDS} seconds. Recharges $
 const powerButton=document.createElement('button');powerButton.id='power-attack';powerButton.hidden=true;powerButton.innerHTML='<span>◎</span><small>LOCK-ON</small>';$('attack').after(powerButton);
 powerButton.onclick=()=>action('power');
 function questionAction(type,token,index){release();if(session.role==='dad'){session.engine?.questionAction('dad',type,token,index);broadcast();}else if(session.connected)session.connection.send({type:'question',action:type,token,index});}
-const quiz=new QuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
+const quiz=new RewardQuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
 function enableQuestionVoice(){
  if(quiz.question){quiz.speak();return;}
  speakQuestion(`${session.role==='michelle'?'Michelle':'JJ'}, I will read the questions on this tablet.`,()=>status('Tap Hear again when a question appears to turn on its voice.'));
@@ -83,7 +84,9 @@ function enableQuestionVoice(){
 const speak=quiz.speak.bind(quiz);quiz.speak=()=>{const children=session.state?.children;const reader=children?.jj?'jj':children?.michelle?'michelle':'dad';if(session.role===reader)speak();};
 $('quiz-listen').onclick=speak;
 $('questions').onclick=()=>{release();session.engine?.startQuestions();broadcast();};
-const rewardButton=document.createElement('button');rewardButton.id='reward-choice';rewardButton.onclick=()=>{action('reward');broadcast();};$('questions').before(rewardButton);
+const inventoryButton=document.createElement('button');inventoryButton.id='boss-inventory';inventoryButton.textContent='Boss inventory';$('questions').after(inventoryButton);
+const inventoryDialog=document.createElement('dialog');inventoryDialog.id='boss-inventory-dialog';inventoryDialog.innerHTML='<h2>Dad&#39;s boss inventory</h2><p>Defeat bosses to collect their original forms.</p><div id="boss-options"></div><p id="boss-inventory-message"></p><form method="dialog"><button>Close</button></form>';document.body.append(inventoryDialog);inventoryDialog.addEventListener('cancel',event=>{if(session.engine?.inventory.loading)event.preventDefault();});
+inventoryButton.onclick=()=>{const e=session.engine;if(!e?.ready||e.questions.round)return;release();const options=document.getElementById('boss-options');options.replaceChildren();for(const item of [{type:null,name:'Raphael'},...e.inventory.snapshot().items]){const button=document.createElement('button');button.textContent=item.name;button.onclick=async()=>{for(const b of inventoryDialog.querySelectorAll('button'))b.disabled=true;document.getElementById('boss-inventory-message').textContent='Opening '+item.name+'...';try{await e.inventory.select(e,item.type);inventoryDialog.close();}catch(error){document.getElementById('boss-inventory-message').textContent=error.message;}finally{for(const b of inventoryDialog.querySelectorAll('button'))b.disabled=false;broadcast();}};options.append(button);}document.getElementById('boss-inventory-message').textContent='';inventoryDialog.showModal();};
 $('cancel-questions').onclick=()=>{session.engine?.cancelQuestions();broadcast();};
 $('pause').onclick=()=>{if(!session.engine?.ready)return;release();session.engine.pause(!session.engine.paused);broadcast();};$('retry').onclick=()=>action('start');
 async function save(notify=false){if(!session.engine?.ready||saving||resetting||updating)return false;saving=true;try{await storeSave(session.engine.save());if(notify)session.engine.say('Original adventure saved on Dad’s device.');return true;}catch(error){if(notify)session.engine.say(error.message,5);return false;}finally{saving=false;}}
@@ -150,33 +153,40 @@ function ui(){
  const s=session.state,host=session.role==='dad',online=host||session.connected&&performance.now()-session.lastState<4000;
  $('pause').textContent=s?.paused?'Resume':'Pause';$('pause').disabled=!s?.ready||!!s?.question;$('save').disabled=!s?.ready;
  $('questions').disabled=!s?.active||!!s?.question||s?.dadDead||!s?.children?.jj&&!s?.children?.michelle;
- rewardButton.textContent='Reward: '+(TEAM_REWARDS[s?.rewardChoice]?.name||'Animal powers')+' ↻';
- rewardButton.disabled=!host||!s?.active||s?.paused||resetting||updating;
  $('again').disabled=$('retry').disabled=!!s?.question;
  const shielding=s?.shields?.[session.role]||0,shieldWait=s?.shieldCooldowns?.[session.role]||0;
  for(const id of ['attack','jump'])$(id).disabled=!online||!s?.active||s?.paused||!!shielding;
  $('heal').disabled=!online||!s?.active||s.paused||s.healCooldown>0;$('transform').disabled=!online||!s?.active||s.paused||s.transformCooldown>0;
  $('heal').querySelector('small').textContent=s?.healCooldown>0?'HEAL '+Math.ceil(s.healCooldown)+'s':'HEAL TEAM';$('transform').querySelector('small').textContent=s?.transformCooldown>0?'READY '+Math.ceil(s.transformCooldown)+'s':'DISGUISE';
  $('turtle-forms').hidden=true;
+ const boss=host&&s?.inventory?.selected!==null?s?.inventory?.items.find(b=>b.type===s.inventory.selected):null;
+ if(host)$('player-name').textContent=boss?'Dad - '+boss.name:roles.dad;
+ inventoryButton.disabled=!s?.active||!!s?.question||s?.inventory?.loading;
+ inventoryButton.textContent=`Boss inventory (${s?.inventory?.items.length||0})`;
  const power=s?.powers?.[session.role]||0;
- $('shield').hidden=!!power&&s?.animalForms?.[session.role]!=='ninja';
+ $('jump').hidden=!!boss;
+ $('shield').hidden=!!boss||!!power&&s?.animalForms?.[session.role]!=='ninja';
  $('shield').disabled=!online||!s?.active||s?.paused||shieldWait>0||!!shielding;
  $('shield').dataset.active=String(!!shielding);
  $('shield').style.setProperty('--charge',`${100*(1-shieldWait/SHIELD_RECHARGE)}%`);
  $('shield').querySelector('small').textContent=shielding?`SAFE ${Math.ceil(shielding)}s`:shieldWait?`READY ${Math.ceil(shieldWait)}s`:'SHIELD';
  $('shield').setAttribute('aria-label',shielding?`Shield active for ${Math.ceil(shielding)} seconds`:shieldWait?`Shield recharging: ${Math.ceil(shieldWait)} seconds`:'Shield ready');
- powerButton.hidden=!power||s?.animalForms?.[session.role]==='ninja';powerButton.disabled=!online||!s?.active||s?.paused||s?.powerCooldowns?.[session.role]>0;
+ powerButton.hidden=!boss&&(!power||s?.animalForms?.[session.role]==='ninja');powerButton.disabled=!online||!s?.active||s?.paused||s?.powerCooldowns?.[session.role]>0;
  const animal=animalFor(s?.animalForms?.[session.role]||DEFAULT_ANIMALS[session.role]);
- powerButton.querySelector('small').textContent=animal.special;powerButton.dataset.effect=animal.effect;
+ const specialWait=s?.powerCooldowns?.[session.role]||0;
+ powerButton.querySelector('small').textContent=specialWait?`CHARGING ${Math.ceil(specialWait)}s`:animal.special;powerButton.dataset.effect='blue';
+ powerButton.style.setProperty('--charge',`${100*(1-specialWait/7)}%`);
+ powerButton.setAttribute('aria-label',specialWait?`${animal.special} recharging: ${Math.ceil(specialWait)} seconds`:`${animal.special} ready`);
  powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉',swarm:'✦',dash:'↯'})[animal.effect]||'⚔';
  const altWait=power?s?.meleeCooldowns?.[session.role]||0:0;
  $('attack').disabled||=altWait>0;
  $('attack').querySelector('small').textContent=power?animal.melee+(altWait>0?' '+Math.ceil(altWait)+'s':''):'ATTACK';
  $('attack').querySelector('span').textContent=power&&animal.altEffect?(animal.altEffect==='crunch'?'🦷':'🌈'):'⚔';
  $('power-status').textContent=power?`${animal.name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
- $('hint').textContent=power?(animal.native?'Same turtle moves. Twice the size, twice the damage!':animal.effect==='dash'?'Attack zips to the nearest enemy. Chain Dash bites through up to six!':'Your random animal fills the screen with colorful attacks!'):s?.question?`Question time on ${s.children?.jj?'JJ’s':'Michelle’s'} device.`:host?'Move right to bring the team. Choose a reward, then Questions.':'Dad can bring you along. Questions unlock team rewards.';
+ $('hint').textContent=power?(animal.native?'Same turtle moves. Twice the size, twice the damage!':'Yellow: zip and strike. Blue: shoot forward. Turn to aim!'):s?.question?`Question time on ${s.children?.jj?'JJ’s':'Michelle’s'} device.`:host?'Move right to bring the team. Questions unlock the reward wheel.':'Dad can bring you along. Questions unlock team rewards.';
+ if(boss){powerButton.setAttribute('aria-label',s.inventory.specialCooldown>.02?'Missile storm recharging':'Missile storm ready');$('power-status').textContent=boss.name.toUpperCase();$('attack').querySelector('small').textContent='BOSS ATTACK';const wait=s.inventory.specialCooldown;powerButton.querySelector('small').textContent=wait>.02?`STORM ${Math.ceil(wait)}s`:'MISSILE STORM';powerButton.disabled||=wait>.02;powerButton.style.setProperty('--charge',`${100*(1-wait/30)}%`);$('hint').textContent="Move to steer. Hold yellow to use the boss's original attacks.";}
  if(shielding)$('hint').textContent='Safe in your shell. Wait for the attack to pass!';
- else if(!power&&!s?.question)$('hint').textContent=host?'Move right to bring the team. Shield / K blocks damage for 3s.':'Shield blocks damage for 3s. Recharges 10s after use.';
+ else if(!power&&!boss&&!s?.question)$('hint').textContent=host?'Move right to bring the team. Shield / K blocks damage for 3s.':'Shield blocks damage for 3s. Recharges 10s after use.';
  $('cancel-questions').hidden=!host;
  const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();
@@ -185,7 +195,7 @@ function ui(){
  $('reset-game').disabled=!s?.ready||resetting||saving;
  $('reset-game').textContent=resetting?'Resetting?':'Reset Game';
  for(const button of document.querySelectorAll('[data-update-game]')){button.disabled=updating||resetting||saving;if(updating)button.textContent='Updating...';}
- if(resetting||updating)for(const id of ['pause','save','questions','again','retry','reset-game','leave','attack','jump','power-attack','shield'])$(id).disabled=true;
+ if(resetting||updating||s?.inventory?.loading)for(const id of ['pause','save','questions','again','retry','reset-game','leave','attack','jump','power-attack','shield'])$(id).disabled=true;
  else $('leave').disabled=false;
  if(host&&s?.ready)$('connection-message').hidden=true;
  if(!host){$('connection-message').hidden=online&&s?.ready;$('connection-message').textContent=online?'Dad is opening the original game…':'Waiting for Dad. Keep his game open; reconnecting…';}

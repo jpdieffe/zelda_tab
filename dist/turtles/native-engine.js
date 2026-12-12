@@ -1,18 +1,17 @@
+import {NativeReinforcementArt} from './native-reinforcements.js';
+import {BossInventory} from './boss-inventory.js';
+import {AnimalCombat} from './animal-combat.js';
 import {loadAnimalSprites} from './illustrated-animals.js';
 import {installGiantDamage,setGiantDamage,giantTurtle} from './giant-turtle.js';
-import {closestSnakeTarget,snakeKey,snakeLeg,snakePosition,drawSnakeTrail} from './snake-dash.js';
-import {newAnimalAttack,animationEffect,attackContact} from './animal-animation.js';
 import {BossBattles} from './boss-battles.js';
-import {LEVELS} from './boss-info.js';
+import {LEVELS,BOSSES} from './boss-info.js';
 import {ROM_SHA256,romOffset,word,put,readWorld,queueCompanionHit,stateBlock,findMemory,turtlePieces,turtlePalette,rasterSprite,enemyPieces,enemyPalettes} from './native-memory.js?v=rampage-1';
 import {RampageQuestions} from './rampage-questions.js?v=rampage-1';
-import {drawRampage,drawLockOn,drawSurfboard} from './rampage-art.js?v=rampage-1';
+import {drawRampage,drawSurfboard} from './rampage-art.js?v=rampage-1';
 import {ridingStage,companionMinY,queuePlayerHit,readWeapon} from './native-memory.js';
 import {ANIMALS,DEFAULT_ANIMALS,animalFor,AnimalRewards} from './animals.js';
 import {Ambush} from './ambush.js';
 import {TEAM_REWARDS,nextReward} from './team-rewards.js';
-import {screenPowerReach,drawScreenPower} from './screen-powers.js';
-import {playPowerSound} from './power-audio.js';
 import {SHIELD_SECONDS,SHIELD_RECHARGE,shellPixels} from './shell-shield.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -20,6 +19,8 @@ const input=()=>({x:0,y:0,attack:false,at:0});
 const TYPES={dad:8,jj:2};
 export class NativeEngine{
  questions=new RampageQuestions();
+ animalCombat=new AnimalCombat();
+ inventory=new BossInventory();
  powers={jj:0,michelle:0};
  powerCooldowns={jj:0,michelle:0};
  animalForms={...DEFAULT_ANIMALS};
@@ -28,7 +29,6 @@ export class NativeEngine{
  attackAnimations={jj:0,michelle:0};
  animalAttacks={jj:null,michelle:null};
  animalMotion={jj:{walk:0,moving:false},michelle:{walk:0,moving:false}};
- snakeDashes={jj:null,michelle:null};
  giantDamageEnabled=false;
  rewardChoice='animal';
  ambush=new Ambush();
@@ -47,13 +47,14 @@ export class NativeEngine{
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',this.rom)),b=>b.toString(16).padStart(2,'0')).join('');if(hash!==ROM_SHA256)throw Error('The original game file did not match. Reload to retry.');
   this.emulator=this.frame.contentWindow.EJS_emulator;this.gm=this.emulator.gameManager;
   this.gm.functions.setKeyboardEnabled(0);
-  const initial=saved?.state||new Uint8Array(await(await fetch('./assets/family-start.bin')).arrayBuffer());validateState(initial);
+  const familyStart=new Uint8Array(await(await fetch('./assets/family-start.bin')).arrayBuffer()),initial=saved?.state||familyStart;validateState(initial);
   this.gm.loadState(prepareFamilyState(initial,saved?.family));this.gm.toggleMainLoop(1);await wait(220);
   this.gm.toggleMainLoop(0);const [size,start]=this.gm.functions.saveStateInfo().split('|').map(Number),state=this.gm.Module.HEAPU8.slice(start,start+size);
   const heap=this.gm.Module.HEAPU8,ram=findMemory(heap,stateBlock(state,'RAM',131072),start,size),vram=findMemory(heap,stateBlock(state,'VRA',65536),start,size),rom=findMemory(heap,this.rom);
   if(ram.length!==1||vram.length!==1||rom.length!==1)throw Error('Could not safely connect to the original game. Reload to retry.');
   this.ramPointer=ram[0];this.vramPointer=vram[0];this.romPointer=rom[0];
   installGiantDamage(this.rom,heap.subarray(this.romPointer,this.romPointer+this.rom.length));
+  this.reinforcementArt=new NativeReinforcementArt(this.rom,familyStart,heap.subarray(this.romPointer,this.romPointer+this.rom.length));
   // CODE_009205 only submits native player sprites to OAM. Keep the native
   // simulation, collisions and weapons intact; composite those exact sprites
   // ourselves so disguise changes never leave a second turtle underneath.
@@ -66,16 +67,19 @@ export class NativeEngine{
   this.don={};for(const [name,files]of Object.entries(don))this.don[name]=await Promise.all(files.map(loadImage));
   for(const [type,files]of Object.entries(enemies))if(files.length)this.forms[type]={name:formName(Number(type)),frames:await Promise.all(files.map(loadImage))};
   if(!Object.keys(this.forms).length)this.forms.foot={name:'Foot Soldier',frames:[await loadImage('foot-original.png')]};
-  await loadAnimalSprites();
+  await loadAnimalSprites();await this.inventory.load();
   this.world=readWorld(this.ram);await this.restoreFamily(saved?.family);
   this.ready=true;this.gm.toggleMainLoop(1);this.say(saved?'Original adventure restored.':'Original Turtles in Time · Cowabunga!',4);
  }
  async restoreFamily(family){
+  this.inventory.stop();
   this.shields={dad:0,jj:0,michelle:0};
   for(const role of ['dad','jj','michelle'])this.shieldCooldowns[role]=Number.isFinite(family?.shieldCooldowns?.[role])?clamp(family.shieldCooldowns[role],0,SHIELD_RECHARGE):0;
-  this.snakeDashes={jj:null,michelle:null};this.syncGiantDamage(false);
+  this.animalCombat.clear();this.syncGiantDamage(false);
   this.disguise=null;this.previousWorld=null;this.cache.clear();
-  this.ambush.clear();this.bosses.restore(family?.bosses,this.world,this.ram);this.pendingHeal={};this.ambushHurtCooldowns={dad:0,jj:0,michelle:0};this.ambushHitCooldowns={dad:0,jj:0};
+  this.ambush.clear();this.bosses.restore(family?.bosses,this.world,this.ram);
+  if(family?.ambush?.level===this.world.level&&Array.isArray(family.ambush.units)&&family.ambush.units.length<=600){this.ambush.level=this.world.level;this.ambush.previous=this.world;this.ambush.units=family.ambush.units.filter(u=>['x','y','hp','delay','speed'].every(k=>Number.isFinite(u[k]))).map(u=>({...u,ambush:true}));}
+  this.reinforcementArt?.sync(this.ram,this.waves);this.pendingHeal={};this.ambushHurtCooldowns={dad:0,jj:0,michelle:0};this.ambushHitCooldowns={dad:0,jj:0};
   this.rewardChoice=Object.hasOwn(TEAM_REWARDS,family?.rewardChoice)?family.rewardChoice:'animal';
   Object.assign(this.michelle,{x:clamp(this.world.dad.x+96,16,240),y:clamp(this.world.dad.y+12,110,208),z:0,hp:64,respawn:0,invulnerable:2,attack:0,cooldown:0,jump:0});
   for(const [type,data]of Object.entries(family?.forms||{})){if(this.forms[type]||typeof data!=='string'||!data.startsWith('data:image/png;base64,')||data.length>200000)continue;try{const image=new Image();image.src=data;await image.decode();if(image.width===128&&image.height===128)this.forms[type]={name:formName(Number(type)),frames:[image],savedImage:data};}catch{}}
@@ -123,13 +127,13 @@ export class NativeEngine{
   if(joined&&role==='michelle'&&this.world)Object.assign(this.michelle,{x:clamp(this.world.dad.x+30,16,240),y:this.world.dad.y});
   if(value||role==='dad')return;
   this.shields[role]=0;
-  this.powers[role]=0;this.powerCooldowns[role]=0;this.meleeCooldowns[role]=0;this.attackAnimations[role]=0;this.animalAttacks[role]=null;this.snakeDashes[role]=null;this.effects=this.effects.filter(f=>f.role!==role);
+  this.powers[role]=0;this.powerCooldowns[role]=0;this.meleeCooldowns[role]=0;this.attackAnimations[role]=0;this.animalAttacks[role]=null;this.animalCombat.cancel(role);this.effects=this.effects.filter(f=>f.role!==role);
   if(role==='jj'){this.attackPulse.jj=0;this.jumpPulse.jj=0;this.syncGiantDamage(false);if(this.ready)this.applyKeys(1,new Set());}
   else Object.assign(this.michelle,{attack:0,jump:0,z:0});
   if(this.questions.round?.questions.some(q=>q.role===role)){this.cancelQuestions();this.say('Team changed. Start Questions again for the players here.',4);}
  }
  input(role,data){if(!this.inputs[role]||!this.connected[role]||!Number.isFinite(data.x)||!Number.isFinite(data.y))return;const x=clamp(data.x,-1,1),y=clamp(data.y,-1,1),d=Math.max(1,Math.hypot(x,y));this.inputs[role]={x:x/d,y:y/d,attack:data.attack===true,at:performance.now()};}
- get waves(){return [this.ambush,this.bosses.rush];}
+ get waves(){return [this.ambush,this.bosses.rush,...(this.inventory.driver?[this.inventory.driver.specials.rush]:[])];}
  get enemies(){return [...(this.world?.enemies||[]),...this.waves.flatMap(w=>w.targets)];}
  nearest(p){return this.enemies.reduce((best,e)=>!best||distance(p,e)<distance(p,best)?e:best,null);}
  isGiant(role){return giantTurtle(this.powers,this.animalForms,role);}
@@ -171,8 +175,8 @@ export class NativeEngine{
   const w=this.world,data=this.inputs.dad;
   if(w.dad.dead||performance.now()-data.at>=700||data.x<=.25)return;
   const x=clamp(w.dad.x-40,10,246);
-  if(!this.isShielded('jj')&&!this.snakeDashes.jj&&!w.jj.dead&&w.jj.type&&w.jj.x<x){put(this.ram,0x478,x);put(this.ram,0x476,0);w.jj.x=x;this.assist.jj=null;}
-  if(!this.isShielded('michelle')&&!this.snakeDashes.michelle&&!this.michelle.respawn)this.michelle.x=Math.max(this.michelle.x,clamp(w.dad.x-52,10,246));
+  if(!this.isShielded('jj')&&!this.animalCombat.locked('jj')&&!w.jj.dead&&w.jj.type&&w.jj.x<x){put(this.ram,0x478,x);put(this.ram,0x476,0);w.jj.x=x;this.assist.jj=null;}
+  if(!this.isShielded('michelle')&&!this.animalCombat.locked('michelle')&&!this.michelle.respawn)this.michelle.x=Math.max(this.michelle.x,clamp(w.dad.x-52,10,246));
  }
  stepAmbush(dt){
   for(const role of ['dad','jj','michelle'])this.ambushHurtCooldowns[role]=Math.max(0,this.ambushHurtCooldowns[role]-dt);
@@ -190,113 +194,36 @@ export class NativeEngine{
     const m=this.michelle;if(m.jump)return;m.hp=Math.max(0,m.hp-4);m.invulnerable=1;if(!m.hp){m.respawn=1;m.attack=0;}
    }else if(!queuePlayerHit(this.ram,p.slot,enemy))return;
    this.ambushHurtCooldowns[p.role]=.8;
-  });
+  },this.rom?{ram:this.ram,rom:this.rom}:null);
   if(this.ambush.completed){this.ambush.clear();this.say('All 50 Foot Soldiers defeated! Cowabunga!',5);}
  }
  startQuestions(){
   if(!this.ready||!this.world?.active||this.world.dad.dead||this.questions.round)return false;
   const children=this.children;if(!children.length){this.say('JJ or Michelle can join to answer questions.');return false;}
-  if(this.rewardChoice==='ambush'&&this.ambush.remaining){this.say('Finish this ambush before starting another.');return false;}
-  const forms={...this.animalForms};
-  if(this.rewardChoice==='animal')for(const role of children)forms[role]=this.animalRewards.next(role,forms[role]);
-  this.questionWasPaused=this.paused;this.questions.start(forms,this.rewardChoice,children);this.pause(true);return true;
+  this.questionWasPaused=this.paused;this.questions.start(null,null,children);this.pause(true);return true;
  }
  questionAction(role,type,token,index){
   const r=this.questions.round;if(!r||!this.connected[role])return false;
   // Both children can use JJ's shared tablet; Michelle's phone answers her own turn.
-  if(!['dad','jj'].includes(role)&&!(role==='michelle'&&r.questions[r.index].role==='michelle'&&(r.phase!=='ready'||r.questions.length===1)))return false;
+  if(!['dad','jj'].includes(role)&&!(role==='michelle'&&this.questions.snapshot().role==='michelle'&&(r.phase!=='ready'||r.questions.length===1)))return false;
   if(type==='answer')return this.questions.answer(token,index);
   if(type!=='next')return false;
-  const reward=r.reward,earned=this.questions.advance(token);if(!earned)return false;
+  const earned=this.questions.advance(token);if(!earned)return false;
   if(earned.length){
-   if(reward==='heal')this.healTeam();
-   else if(reward==='ambush'){this.ambush.start(this.world);this.say('Ambush! 50 Foot Soldiers are storming in!',5);}
-   else{for(const child of earned){this.animalForms[child]=r.forms[child];this.powers[child]=45;this.powerCooldowns[child]=0;this.meleeCooldowns[child]=0;this.animalAttacks[child]=null;this.snakeDashes[child]=null;this.attackAnimations[child]=0;}this.syncGiantDamage();this.say('Animal powers! 45 seconds of rampage!',4);}
-   this.pause(this.questionWasPaused);
+   for(const child of earned){
+    const reward=r.rewards[child];
+    if(reward==='heal')this.healTeam();
+    else if(reward==='ambush'){this.ambush.start(this.world,{append:true,duration:30});this.say('Skull! Enemies incoming for 30 seconds!',5);}
+    else if(ANIMALS[reward]){this.animalForms[child]=reward;this.powers[child]=45;this.powerCooldowns[child]=0;this.meleeCooldowns[child]=0;this.animalAttacks[child]=null;this.animalCombat.cancel(child);this.attackAnimations[child]=0;}
+   }
+   this.syncGiantDamage();this.pause(this.questionWasPaused);
   }
   return true;
  }
  cancelQuestions(){if(!this.questions.round)return;this.questions.round=null;this.pause(this.questionWasPaused);}
- powerAttack(role){
-  if(this.isGiant(role))return false;
-  if(this.powers[role]&&this.animalForms[role]==='cobra')return this.startSnakeDash(role,true);
-  if(!this.powers[role]||this.powerCooldowns[role]||this.animalAttacks[role])return false;
-  const p=role==='jj'?this.world.jj:this.michelle;if(p.dead||p.respawn)return false;
-  const id=this.animalForms[role],animal=animalFor(id);
-  this.powerCooldowns[role]=animal.cooldown;
-  this.addAnimalEffect(role,id,'special','swarm',2.2,animal.damage);
-  return true;
- }
- animalAttack(role){
-  if(this.animalForms[role]==='cobra')return this.startSnakeDash(role,false);
-  if(this.meleeCooldowns[role]||this.animalAttacks[role])return false;
-  const p=role==='jj'?this.world.jj:this.michelle;if(p.dead||p.respawn)return false;
-  const id=this.animalForms[role];
-  const animal=animalFor(id);
-  if(animal.altEffect){
-   this.meleeCooldowns[role]=animal.altCooldown;
-   if(animal.altEffect==='rainbow')this.healTeam();
-   this.addAnimalEffect(role,id,'melee',animal.altEffect,animal.altEffect==='crunch'?1.15:1.5,undefined);
-   return true;
-  }
-  this.meleeCooldowns[role]=4;
-  this.addAnimalEffect(role,id,'melee','swarm',2.2,animal.damage);
-  return true;
- }
- addAnimalEffect(role,id,kind,type,duration,damage){
-  const p=role==='jj'?this.world.jj:this.michelle,animation=newAnimalAttack(kind,id,this.world.level),timing=animationEffect(kind,type);
-  this.animalAttacks[role]=animation;this.attackAnimations[role]=animation.duration;
-  this.effects.push({type,animal:id,role,level:this.world.level,from:{x:p.x,y:p.y+(p.z||0),face:p.face},contact:attackContact(kind),...timing,left:duration+timing.windup,duration:duration+timing.windup,damage,hits:new Set()});
- }
- animalPose(role){const dash=this.snakeDashes[role];if(dash)return {kind:'walk',walk:this.time*3};const a=this.animalAttacks[role],m=this.animalMotion[role];return a||{kind:m?.moving?'walk':'idle',walk:m?.walk||0};}
- startSnakeDash(role,chain){
-  if(!this.powers[role]||this.snakeDashes[role]||(chain?this.powerCooldowns[role]:this.meleeCooldowns[role]))return false;
-  const p=role==='jj'?this.world.jj:this.michelle;if(p.dead||p.respawn)return false;
-  const target=closestSnakeTarget(this.enemies,p,new Set(),companionMinY(this.world));if(!target)return false;
-  this.snakeDashes[role]={level:this.world.level,visited:new Set(),remaining:chain?6:1,leg:snakeLeg(p,target),trail:[{x:p.x,y:p.y}]};
-  if(chain)this.powerCooldowns[role]=2.6;else this.meleeCooldowns[role]=.38;
-  if(role==='jj'){this.assist.jj=null;this.attackPulse.jj=0;}else{p.attack=0;p.jump=0;p.z=0;}
-  return true;
- }
- stepSnakeDashes(dt){
-  for(const role of ['jj','michelle']){
-   const dash=this.snakeDashes[role];if(!dash)continue;const p=role==='jj'?this.world.jj:this.michelle;
-   if(!this.powers[role]||this.animalForms[role]!=='cobra'||dash.level!==this.world.level||p.dead||p.respawn||!this.connected[role]){this.snakeDashes[role]=null;continue;}
-   const target=this.enemies.find(e=>snakeKey(e)===dash.leg.target&&e.hp>0);
-   let next=!target;
-   if(target){
-    const point=snakePosition(dash.leg,target,dt,companionMinY(this.world));if(Math.abs(point.x-p.x)>.2)p.face=Math.sign(point.x-p.x);p.x=point.x;p.y=point.y;p.z=0;
-    if(role==='jj'){put(this.ram,0x478,Math.round(p.x));put(this.ram,0x47c,Math.round(p.y));put(this.ram,0x480,0);put(this.ram,0x476,0);put(this.ram,0x47a,0);const flags=word(this.ram,0x474);put(this.ram,0x474,p.face<0?flags|0x2020:flags&~0x2020);}
-    dash.trail.push({x:p.x,y:p.y});if(dash.trail.length>12)dash.trail.shift();
-    if(point.done){
-     dash.leg.arrived+=dt;
-     if(this.hitEnemy(target,p,animalFor('cobra').damage)){this.effects.push({type:'hit',x:target.x,y:target.y+(target.z||0)-12,left:.2});playPowerSound(this.gm?.Module.AL?.currentCtx,'swarm');next=true;}
-     else if(dash.leg.arrived>.16)next=true;
-    }
-   }
-   if(next){
-    dash.visited.add(dash.leg.target);dash.remaining--;
-    const target=dash.remaining>0&&closestSnakeTarget(this.enemies,p,dash.visited,companionMinY(this.world));
-    if(target)dash.leg=snakeLeg(p,target);else{this.snakeDashes[role]=null;this.effects.push({type:'snakeTrail',trail:dash.trail,level:dash.level,left:.16});}
-   }
-  }
- }
- stepScreenPowers(){
-  // Retry normal native damage queues through hit recovery, preserving death
-  // animations and stage progression. Pending, offscreen ambush waves survive.
-  for(const f of this.effects){
-   if(f.level!==this.world.level||!['crunch','rainbow','swarm'].includes(f.type))continue;
-   const elapsed=f.duration-f.left;
-   if(f.contact!==undefined&&elapsed<=f.contact+.05){const p=f.role==='jj'?this.world.jj:this.michelle;f.from={x:p.x,y:p.y+(p.z||0),face:p.face};}
-   if(f.contact!==undefined&&!f.soundPlayed&&elapsed>=f.contact){playPowerSound(this.gm?.Module.AL?.currentCtx,f.type);f.soundPlayed=true;}
-   const reach=screenPowerReach(f);
-   for(const enemy of this.enemies)if(enemy.x>=0&&enemy.x<=Math.min(256,reach)){
-    const key=enemy.ambush?'ambush:'+(this.bosses.rush.units.includes(enemy)?'boss:':'reward:')+enemy.id:enemy.slot+':'+enemy.type;
-    if(f.hits?.has(key))continue;
-    if(this.hitEnemy(enemy,{...enemy,face:1},f.damage||enemy.hp))f.hits?.add(key);
-   }
-  }
- }
+ powerAttack(role){return this.animalCombat.special(this,role);}
+ animalAttack(role){return this.animalCombat.melee(this,role);}
+ animalPose(role){const dash=this.animalCombat.busy(role);if(dash)return {kind:'walk',walk:this.time*3};const a=this.animalAttacks[role],m=this.animalMotion[role];return a||{kind:m?.moving?'walk':'idle',walk:m?.walk||0};}
  stepPowers(dt){
   for(const role of ['jj','michelle']){
    this.powerCooldowns[role]=Math.max(0,this.powerCooldowns[role]-dt);
@@ -306,15 +233,11 @@ export class NativeEngine{
    const motion=this.animalMotion[role],data=this.inputs[role];motion.moving=!!(this.connected[role]&&performance.now()-data.at<700&&Math.hypot(data.x,data.y)>.1);if(motion.moving&&!this.animalAttacks[role])motion.walk+=dt;
    if(!this.powers[role])continue;
    this.powers[role]=Math.max(0,this.powers[role]-dt);
-   if(!this.powers[role]){this.animalAttacks[role]=null;this.effects=this.effects.filter(f=>f.role!==role||['crunch','rainbow','swarm'].includes(f.type));this.say(`${role==='jj'?'JJ':'Michelle'} is a turtle again. Dad can start more questions!`);continue;}
+   if(!this.powers[role]){this.animalAttacks[role]=null;this.effects=this.effects.filter(f=>f.role!==role);this.say(`${role==='jj'?'JJ':'Michelle'} is a turtle again. Dad can start more questions!`);continue;}
    if(!this.connected[role])continue;
    const p=role==='jj'?this.world.jj:this.michelle;if(p.dead||p.respawn)continue;
    if(!this.bosses.danger&&!this.isShielded(role)){if(role==='jj')put(this.ram,0x4de,2);else p.invulnerable=Math.max(p.invulnerable,.1);}
-   if(this.isGiant(role)||this.animalForms[role]==='cobra')continue;
-   for(const e of this.enemies){
-    if(Math.abs(e.x-p.x)>42||Math.abs(e.y-p.y)>18||Math.abs(e.z-p.z)>30)continue;
-    if(this.hitEnemy(e,p,e.hp))this.effects.push({type:'hit',x:e.x,y:e.y+e.z-22,left:.25});
-   }
+
   }
   if(this.giantDamageEnabled!==this.isGiant('jj'))this.syncGiantDamage();
  }
@@ -322,13 +245,14 @@ export class NativeEngine{
   if(!this.ready||this.resetting||!this.connected[role]||this.paused)return false;
   if(type==='start'&&role==='dad'){this.gm.simulateInput(0,3,1);setTimeout(()=>this.gm.simulateInput(0,3,0),120);return true;}
   if(!this.world?.active)return false;
-  if(type==='reward'&&role==='dad'){this.rewardChoice=nextReward(this.rewardChoice);this.say('Next reward: '+TEAM_REWARDS[this.rewardChoice].name);return true;}
+  if(type==='reward')return false;
+  if(role==='dad'&&this.inventory.driver)return this.inventory.driver.action(type);
   if(type==='shield')return this.startShield(role);
   if(this.isShielded(role))return false;
   if(['heal','transform','turtles'].includes(type))return false;
   if(type==='power')return this.powerAttack(role);
   if(type==='jump'){
-   if(this.snakeDashes[role])return false;
+   if(this.animalCombat.locked(role))return false;
    if(role==='michelle'){if(!this.michelle.jump)this.michelle.jump=.65;}
    else this.jumpPulse[role]=.12;return true;
   }
@@ -336,6 +260,7 @@ export class NativeEngine{
   return false;
  }
  beginAttack(role){
+  if(role==='dad'&&this.inventory.driver)return this.inventory.driver.action('attack');
   if(this.isShielded(role))return false;
   if(this.powers[role]&&!this.isGiant(role))return this.animalAttack(role);
   if(role==='michelle'){
@@ -350,7 +275,7 @@ export class NativeEngine{
  release(){for(const r of Object.keys(this.inputs))this.inputs[r]=input();this.assist.jj=null;this.attackPulse={dad:0,jj:0};this.jumpPulse={dad:0,jj:0};if(this.ready){this.applyKeys(0,new Set());this.applyKeys(1,new Set());}}
  pause(value){if(!value&&this.questions.round)return;this.release();this.paused=value;this.gm?.toggleMainLoop(value?0:1);}
  step(seconds){
-  if(!this.ready)return;if(!this.paused&&!this.resetting)this.bosses.sync(this.ram);this.world=readWorld(this.ram);if(this.paused||this.resetting)return;
+  if(!this.ready)return;this.questions.step(Math.min(.05,Math.max(0,seconds)));if(!this.paused&&!this.resetting)this.bosses.sync(this.ram);this.world=readWorld(this.ram);this.inventory.driver?.gm?.toggleMainLoop(this.paused||this.resetting||!this.world.active?0:1);if(this.paused||this.resetting)return;
   const dt=Math.min(.05,Math.max(0,seconds)),w=this.world;this.time+=dt;this.noticeLeft=Math.max(0,this.noticeLeft-dt);
   if(this.ambush.level!==null&&this.ambush.level!==w.level)this.ambush.clear();
   if(!w.active){this.release();return;}
@@ -366,25 +291,27 @@ export class NativeEngine{
    if(role==='jj'&&this.assist.jj){const a=this.assist.jj;x=a.x;y=a.y;a.left-=dt;if(a.left<=0){this.assist.jj=null;this.attackPulse.jj=.12;}}
    // An absent JJ stays alongside Dad and does not hold the native camera back.
    if(role==='jj'&&!this.connected.jj){x=Math.abs(w.dad.x-w.jj.x)>38?Math.sign(w.dad.x-w.jj.x):0;y=Math.abs(w.dad.y-w.jj.y)>12?Math.sign(w.dad.y-w.jj.y):0;}
-   const keys=new Set();if(x<-.25)keys.add(6);if(x>.25)keys.add(7);if(y<-.25)keys.add(4);if(y>.25)keys.add(5);if(this.attackPulse[role]>0)keys.add(1);if(this.jumpPulse[role]>0)keys.add(0);this.applyKeys(role==='dad'?0:1,this.snakeDashes[role]?new Set():keys);
+   const keys=new Set();if(x<-.25)keys.add(6);if(x>.25)keys.add(7);if(y<-.25)keys.add(4);if(y>.25)keys.add(5);if(this.attackPulse[role]>0)keys.add(1);if(this.jumpPulse[role]>0)keys.add(0);this.applyKeys(role==='dad'?0:1,this.animalCombat.locked(role)||role==='dad'&&this.inventory.driver?new Set():keys);
   }
   const p=this.michelle,old=this.previousWorld;
-  if(old){const dx=((w.cameraX-old.cameraX+32768)&65535)-32768,dy=((w.cameraY-old.cameraY+32768)&65535)-32768;if(old.level!==w.level||!ridingStage(w.level)&&(Math.abs(dx)>120||Math.abs(dy)>120)){p.x=clamp(w.dad.x+35,16,240);p.y=w.dad.y;p.attack=0;p.jump=0;p.z=0;this.cache.clear();}else if(!ridingStage(w.level)){p.x-=dx;p.y-=dy;for(const dash of Object.values(this.snakeDashes))if(dash){dash.leg.from.x-=dx;dash.leg.from.y-=dy;for(const point of dash.trail){point.x-=dx;point.y-=dy;}}}}
+  if(old){const dx=((w.cameraX-old.cameraX+32768)&65535)-32768,dy=((w.cameraY-old.cameraY+32768)&65535)-32768;if(old.level!==w.level||!ridingStage(w.level)&&(Math.abs(dx)>120||Math.abs(dy)>120)){p.x=clamp(w.dad.x+35,16,240);p.y=w.dad.y;p.attack=0;p.jump=0;p.z=0;this.cache.clear();}else if(!ridingStage(w.level)){p.x-=dx;p.y-=dy;this.animalCombat.scroll(dx,dy);}}
   this.previousWorld=w;
   p.cooldown=Math.max(0,p.cooldown-dt);p.invulnerable=Math.max(0,p.invulnerable-dt);
   if(p.respawn){p.respawn=Math.max(0,p.respawn-dt);if(!p.respawn){p.hp=64;p.invulnerable=2;p.x=clamp(w.dad.x+30,16,240);p.y=w.dad.y;}}
   else{
    const data=!this.isShielded('michelle')&&this.connected.michelle&&performance.now()-this.inputs.michelle.at<700?this.inputs.michelle:input();if(data.attack)this.beginAttack('michelle');
    if(p.attack>0){const before=p.attack;p.attack=Math.max(0,p.attack-dt);if(before>.16){const d=Math.min(dt,before-.16);p.x+=p.dx*d;p.y+=p.dy*d;}if(!p.hit&&p.attack<=.16){p.hit=true;for(const e of this.enemies)if(this.hitEnemy(e,p,this.isGiant('michelle')?8:4))this.effects.push({type:'hit',x:e.x,y:e.y+e.z-22,left:.2});}}
-   else if(!this.snakeDashes.michelle){p.x+=data.x*85*dt;p.y+=data.y*65*dt;if(data.x)p.face=Math.sign(data.x);if(data.x||data.y)p.walk+=dt*10;}
+   else if(!this.animalCombat.locked('michelle')){p.x+=data.x*85*dt;p.y+=data.y*65*dt;if(data.x)p.face=Math.sign(data.x);if(data.x||data.y)p.walk+=dt*10;}
    if(p.jump){p.jump=Math.max(0,p.jump-dt);p.z=-Math.sin(p.jump/.65*Math.PI)*38;}else p.z=0;
    if(this.connected.michelle&&!this.isShielded('michelle')&&!this.powers.michelle&&!p.invulnerable&&!p.jump){const e=w.enemies.find(e=>Math.abs(e.x-p.x)<14&&Math.abs(e.y-p.y)<12);if(e){p.hp=Math.max(0,p.hp-8);p.invulnerable=1;p.x+=p.x<e.x?-10:10;if(!p.hp){p.respawn=1;p.attack=0;}}}
   }
   p.x=clamp(p.x,10,246);p.y=clamp(p.y,companionMinY(w),212);
   this.followDad();
-  this.stepPowers(dt);this.stepSnakeDashes(dt);this.stepScreenPowers();
-  this.stepAmbush(dt);
+  this.stepPowers(dt);this.animalCombat.step(this,dt);
+  this.stepAmbush(dt);this.reinforcementArt?.sync(this.ram,this.waves);
   this.bosses.step(dt,w,this.ram,[...Object.entries(this.connected)].filter(([,v])=>v).map(([role])=>({... (role==='michelle'?this.michelle:w[role]),role})),(p,source)=>this.bossHurt(p,source),(text,seconds)=>this.say(text,seconds));
+  this.inventory.driver?.step(this,dt);
+  if(this.gm.getState)this.inventory.observe(this);
   this.captureEnemies();
  }
  bossHurt(p,source){
@@ -401,10 +328,10 @@ export class NativeEngine{
   c.drawImage(source,(source.width-sw)/2,(source.height-sh)/2,sw,sh,0,0,512,448);
   const w=this.world;if(w?.mode===6&&[9,10,11,22,23,24].includes(w.event)){
    for(const wave of this.waves)wave.draw(c,this.time,this.forms);
+   this.reinforcementArt?.draw(c,this.ram);
    const actors=this.players.map(role=>({... (role==='michelle'?this.michelle:w[role]),role})).sort((a,b)=>a.y-b.y);
-   for(const p of actors){if(p.role==='michelle'&&p.respawn||p.role!=='michelle'&&(!p.type||!p.frame))continue;
+   for(const p of actors){if(p.role==='dad'&&this.inventory.driver)continue;if(p.role==='michelle'&&p.respawn||p.role!=='michelle'&&(!p.type||!p.frame))continue;
     if(p.role==='michelle'&&ridingStage(w.level))drawSurfboard(c,p,this.time,!!this.powers.michelle,w.level===7);
-    if(this.snakeDashes[p.role])drawSnakeTrail(c,this.snakeDashes[p.role].trail);
     let image,flip=false,originY=96;
     if(this.isShielded(p.role)){const shell=this.shellSprite(p.role==='michelle'?6:TYPES[p.role]);image=shell.image;originY=shell.originY;flip=p.face<0;}
     else if(this.powers[p.role]&&!this.isGiant(p.role)){drawRampage(c,this.animalForms[p.role],p,this.time,false,false,this.animalPose(p.role));}
@@ -415,17 +342,19 @@ export class NativeEngine{
     const color=p.role==='dad'?'#ff7777':p.role==='jj'?'#7ac1ff':'#dcabff';c.font='bold 12px monospace';c.textAlign='center';c.fillStyle='#10121c';const name=p.role==='dad'?'DAD':p.role==='jj'?'JJ':'MICHELLE',width=c.measureText(name).width+8;c.fillRect(p.x*2-width/2,(p.y+p.z)*2-(this.powers[p.role]?(this.animalForms[p.role]==='cobra'?80:210):108),width,16);c.fillStyle=color;c.fillText(name,p.x*2,(p.y+p.z)*2-(this.powers[p.role]?(this.animalForms[p.role]==='cobra'?68:198):96));
    }
    c.fillStyle='#101423';c.fillRect(0,0,512,64);c.textAlign='left';
-   for(const [i,role]of this.players.entries()){const p=role==='michelle'?this.michelle:w[role],max=role==='dad'?48:role==='jj'?80:64,color=role==='dad'?'#f77171':role==='jj'?'#75b9ff':'#cd9cf7',x=8+i*170;c.fillStyle=color;c.font='bold 12px monospace';c.fillText(role==='dad'?'DAD · RAPH':role==='jj'?'JJ · LEO':'MICHELLE · DON',x,15);c.fillStyle='#394253';c.fillRect(x,23,150,8);c.fillStyle=color;c.fillRect(x,23,150*clamp(p.hp/max,0,1),8);c.font='10px monospace';c.fillText(this.powers[role]?`${animalFor(this.animalForms[role]).name.toUpperCase()} ${Math.ceil(this.powers[role])}s`:role==='dad'?`LIVES ${word(this.ram,0x1aa0)+1}`:'INFINITE LIVES',x,46);}
-   for(const f of this.effects){if(f.type==='snakeTrail'){c.save();c.globalAlpha=f.left/.16;drawSnakeTrail(c,f.trail);c.restore();continue;}if(['crunch','rainbow','swarm'].includes(f.type)){drawScreenPower(c,f,this.time);continue;}if(['fire','laser','lightning','feather','shockwave','melee'].includes(f.type)){drawLockOn(c,f,this.time);continue;}c.fillStyle=f.type==='hit'?'#fff1a5':f.type==='heal'?'#ffa8c7':'#dbaaff';c.font='bold 25px monospace';c.textAlign='center';if(f.type==='hit')c.fillText('✦',f.x*2,f.y*2);else for(const p of actors)c.fillText(f.type==='heal'?'♥':'✦',p.x*2,p.y*2-100-(1-f.left)*30);}
+   for(const [i,role]of this.players.entries()){const p=role==='michelle'?this.michelle:w[role],max=role==='dad'?48:role==='jj'?80:64,color=role==='dad'?'#f77171':role==='jj'?'#75b9ff':'#cd9cf7',x=8+i*170;c.fillStyle=color;c.font='bold 12px monospace';c.fillText(role==='dad'?(this.inventory.driver?'DAD · BOSS':'DAD · RAPH'):role==='jj'?'JJ · LEO':'MICHELLE · DON',x,15);c.fillStyle='#394253';c.fillRect(x,23,150,8);c.fillStyle=color;c.fillRect(x,23,150*clamp(p.hp/max,0,1),8);c.font='10px monospace';c.fillText(this.powers[role]?`${animalFor(this.animalForms[role]).name.toUpperCase()} ${Math.ceil(this.powers[role])}s`:role==='dad'?(this.inventory.driver?BOSSES[this.inventory.driver.item.type]:`LIVES ${word(this.ram,0x1aa0)+1}`):'INFINITE LIVES',x,46);}
+   for(const f of this.effects){c.fillStyle=f.type==='hit'?'#fff1a5':f.type==='heal'?'#ffa8c7':'#dbaaff';c.font='bold 25px monospace';c.textAlign='center';if(f.type==='hit')c.fillText('✦',f.x*2,f.y*2);else for(const p of actors)c.fillText(f.type==='heal'?'♥':'✦',p.x*2,p.y*2-100-(1-f.left)*30);}
   }
-  if(this.ambush.remaining){c.fillStyle='#291a31dd';c.fillRect(145,66,222,20);c.fillStyle='#ffd999';c.font='bold 12px monospace';c.textAlign='center';c.fillText(`AMBUSH: ${this.ambush.remaining} / 50 LEFT`,256,80);}
+  if(this.ambush.remaining){c.fillStyle='#291a31dd';c.fillRect(145,66,222,20);c.fillStyle='#ffd999';c.font='bold 12px monospace';c.textAlign='center';c.fillText(`AMBUSH: ${this.ambush.remaining} LEFT`,256,80);}
+  this.inventory.driver?.draw(c);
+  this.animalCombat.draw(c,this.time);
   this.bosses.draw(c,this.forms);
   if(this.noticeLeft){c.fillStyle='#091524dd';c.fillRect(0,422,512,26);c.font='12px monospace';c.textAlign='center';c.fillStyle='#f4eabb';c.fillText(this.notice,256,439);}
   if(this.paused){c.fillStyle='#07131cd9';c.fillRect(55,170,402,82);c.textAlign='center';c.fillStyle='#e8edb2';c.font='bold 24px monospace';c.fillText('PAUSED',256,206);c.font='12px monospace';c.fillText('Dad: tap Resume',256,232);}
  }
- snapshot(){return {ready:this.ready,paused:this.paused,active:!!this.world?.active,level:this.world?.level||0,healCooldown:this.healCooldown,transformCooldown:this.transformCooldown,disguise:this.disguise?this.forms[this.disguise]?.name:null,notice:this.notice,noticeLeft:this.noticeLeft,dadDead:!!this.world?.dad.dead,rewardChoice:this.rewardChoice,ambushRemaining:this.ambush.remaining,powers:{...this.powers},animalForms:{...this.animalForms},powerCooldowns:{...this.powerCooldowns},meleeCooldowns:{...this.meleeCooldowns},shields:Object.fromEntries(Object.keys(this.shields).map(role=>[role,this.isShielded(role)?this.shields[role]:0])),shieldCooldowns:{...this.shieldCooldowns},question:this.questions.snapshot(),children:{...this.connected}};}
- save(){if(!this.ready||!this.world?.active||this.world.dad.dead)throw Error('Wait until Dad is safely playing before saving.');return {version:2,rom:ROM_SHA256,state:this.gm.getState(),date:Date.now(),level:this.world.level,family:{bosses:this.bosses.save(),shieldCooldowns:{...this.shieldCooldowns},dadLivesGranted:true,rewardChoice:this.rewardChoice,animalForms:{...this.animalForms},forms:Object.fromEntries(Object.entries(this.forms).filter(([,f])=>f.dynamic||f.savedImage).map(([k,f])=>[k,f.savedImage||f.frames[0].toDataURL('image/png')])),disguise:this.disguise,michelle:{x:this.michelle.x,y:this.michelle.y,hp:this.michelle.hp}}};}
- stop(){this.release();this.gm?.toggleMainLoop(0);this.ready=false;}
+ snapshot(){return {inventory:this.inventory.snapshot(),ready:this.ready,paused:this.paused,active:!!this.world?.active,level:this.world?.level||0,healCooldown:this.healCooldown,transformCooldown:this.transformCooldown,disguise:this.disguise?this.forms[this.disguise]?.name:null,notice:this.notice,noticeLeft:this.noticeLeft,dadDead:!!this.world?.dad.dead,rewardChoice:this.rewardChoice,ambushRemaining:this.ambush.remaining,powers:{...this.powers},animalForms:{...this.animalForms},powerCooldowns:{...this.powerCooldowns},meleeCooldowns:{...this.meleeCooldowns},shields:Object.fromEntries(Object.keys(this.shields).map(role=>[role,this.isShielded(role)?this.shields[role]:0])),shieldCooldowns:{...this.shieldCooldowns},question:this.questions.snapshot(),children:{...this.connected}};}
+ save(){if(!this.ready||!this.world?.active||this.world.dad.dead)throw Error('Wait until Dad is safely playing before saving.');return {version:2,rom:ROM_SHA256,state:this.gm.getState(),date:Date.now(),level:this.world.level,family:{ambush:{level:this.ambush.level,units:this.ambush.units.map(u=>({...u}))},bosses:this.bosses.save(),shieldCooldowns:{...this.shieldCooldowns},dadLivesGranted:true,rewardChoice:this.rewardChoice,animalForms:{...this.animalForms},forms:Object.fromEntries(Object.entries(this.forms).filter(([,f])=>f.dynamic||f.savedImage).map(([k,f])=>[k,f.savedImage||f.frames[0].toDataURL('image/png')])),disguise:this.disguise,michelle:{x:this.michelle.x,y:this.michelle.y,hp:this.michelle.hp}}};}
+ stop(){this.inventory.stop();this.release();this.gm?.toggleMainLoop(0);this.ready=false;}
 }
 export function validateState(state){if(!(state instanceof Uint8Array)||state.length>2_000_000)throw Error('Invalid Turtles save.');const r=stateBlock(state,'RAM',131072);if(word(r,0x32)!==6||word(r,0x82)>15||word(r,0x414)!==8||word(r,0x484)!==2)throw Error('This is not a family Turtles in Time save.');return true;}
 export function prepareFamilyState(state,family){

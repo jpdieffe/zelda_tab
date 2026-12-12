@@ -1,36 +1,27 @@
-import {DEFAULT_ANIMALS,animalFor} from './animals.js';
-import {TEAM_REWARDS} from './team-rewards.js';
+import {ANIMALS} from './animals.js';
 import {QuestionDeck} from '../learning.js?v=20261124-1';
-
-// Host owns answers, revisions and rewards. Replayed network taps cannot advance a turn.
+export const WHEEL_REWARDS=[...Object.keys(ANIMALS),'heal','ambush'];
+export const REWARD_ICONS=['🐢','🦖','🦄','🐉','🐅','🔥','🦍','🦕','🔺','💎','🌿','🦖','🦅','🦣','🐯','🐺','🐻','🐍','🐙','❤️','💀'];
+export const rewardName=id=>ANIMALS[id]?.name||({heal:'Full team health',ambush:'30-second enemy ambush'})[id];
+export const SPIN_SECONDS=3.4;
+// Only the host chooses rewards, after correct answers and an explicit spin.
 export class RampageQuestions {
- constructor(){this.deck=new QuestionDeck();this.sequence=0;this.round=null;}
- start(forms=DEFAULT_ANIMALS,reward='animal',players=['jj','michelle']){const roles=['jj','michelle'].filter(role=>players.includes(role));if(this.round||!roles.length)return false;this.round={id:++this.sequence,index:0,revision:0,phase:'ready',questions:roles.map(r=>this.deck.next(r)),earned:[],forms:{...forms},reward:Object.hasOwn(TEAM_REWARDS,reward)?reward:'animal'};return true;}
+ constructor(random=Math.random){this.deck=new QuestionDeck();this.sequence=0;this.round=null;this.random=random;}
+ start(_forms,_reward,players=['jj','michelle']){const roles=['jj','michelle'].filter(role=>players.includes(role));if(this.round||!roles.length)return false;this.round={id:++this.sequence,index:0,revision:0,phase:'ready',questions:roles.map(r=>this.deck.next(r)),earned:[],rewards:{},spinIndex:0};return true;}
  token(){const r=this.round;return r?`${r.id}:${r.index}:${r.revision}`:null;}
- answer(token,index){
-  const r=this.round,q=r?.questions[r.index];
-  if(!r||r.phase!=='question'||token!==this.token()||!Number.isInteger(index)||index<0||index>=q.choices.length)return false;
-  if(q.choices[index]===q.answer){r.earned.push(q.role);r.phase='feedback';}else r.phase='retry';
-  r.revision++;return true;
- }
+ answer(token,index){const r=this.round,q=r?.questions[r.index];if(!r||r.phase!=='question'||token!==this.token()||!Number.isInteger(index)||index<0||index>=q.choices.length)return false;if(q.choices[index]===q.answer){r.earned.push(q.role);r.phase='feedback';}else r.phase='retry';r.revision++;return true;}
  advance(token){
-  const r=this.round;if(!r||token!==this.token()||!['ready','retry','feedback'].includes(r.phase))return null;
-  r.revision++;
-  if(r.phase==='feedback'&&r.index===r.questions.length-1){const earned=r.earned.slice();this.round=null;return earned;}
-  if(r.phase==='feedback')r.index++;
-  r.phase='question';return [];
+  const r=this.round;if(!r||token!==this.token()||!['ready','retry','feedback','wheel','reveal'].includes(r.phase))return null;r.revision++;
+  if(r.phase==='wheel'){r.result=WHEEL_REWARDS[Math.min(WHEEL_REWARDS.length-1,Math.floor(this.random()*WHEEL_REWARDS.length))];r.spinLeft=SPIN_SECONDS;r.phase='spinning';return [];}
+  if(r.phase==='reveal'){if(++r.spinIndex===r.earned.length){const earned=r.earned.slice();this.round=null;return earned;}r.phase='wheel';return [];}
+  if(r.phase==='feedback'&&r.index===r.questions.length-1){r.phase='wheel';return [];}
+  if(r.phase==='feedback')r.index++;r.phase='question';return [];
  }
+ step(dt){const r=this.round;if(r?.phase!=='spinning')return;if((r.spinLeft-=dt)<=0){r.rewards[r.earned[r.spinIndex]]=r.result;r.phase='reveal';r.revision++;}}
  snapshot(){
-  const r=this.round;if(!r)return null;
-  const q=r.questions[r.index],name=q.role==='jj'?'JJ':'Michelle',form=animalFor(r.forms[q.role]).name,ready=r.phase==='ready',last=r.index===r.questions.length-1;
-  const names=r.questions.map(q=>q.role==='jj'?'JJ':'Michelle'),teamNames=names.join(' and '),solo=names.length===1;
-  const reward=TEAM_REWARDS[r.reward],animal=r.reward==='animal';
-  const prompt=solo?reward.prompt.replace('both questions','one question').replace('Dad, JJ and Michelle’s','the team’s'):reward.prompt;
-  const feedback=r.phase==='retry'?`Try again, ${name}! You can still earn ${animal?'your '+form:reward.name}.`:r.phase==='feedback'?(animal?`${name} earned 45 seconds as a ${form}!${last?(solo?' Your power starts':' Both powers start')+' when you tap Transform!':''}`:`Correct, ${name}! ${last?'Tap '+reward.ready+' to claim the team reward.':'One more answer for '+reward.name+'!'}`):prompt+' Retries are welcome!';
-  return {token:this.token(),phase:r.phase,role:ready&&!solo?'both':q.role,name,teamNames,kind:ready?'ready':q.kind,number:ready?0:r.index+1,total:r.questions.length,
-   prompt:ready?(animal?r.questions.map((q,i)=>`${names[i]} becomes a ${animalFor(r.forms[q.role]).name}.`).join(' '):prompt):q.prompt,choices:ready?[]:q.choices,
-   speech:ready?`Get ready! ${teamNames}, answer ${solo?'one question':'a question each'}. `+prompt:r.phase==='feedback'?feedback:r.phase==='retry'?`${feedback} ${q.speech}`:q.speech,
-   feedback,answer:r.phase==='feedback'?q.answer:null,correct:r.phase==='feedback',giant:false,
-   reward:r.reward,next:ready?(solo?'I am ready!':'We are ready!'):r.phase==='retry'?'Try again':last?reward.ready:`${names[r.index+1]}'s turn`};
+  const r=this.round;if(!r)return null;const wheel=['wheel','spinning','reveal'].includes(r.phase),q=r.questions[r.index],role=wheel?r.earned[r.spinIndex]:q.role,name=role==='jj'?'JJ':'Michelle',names=r.questions.map(q=>q.role==='jj'?'JJ':'Michelle'),teamNames=names.join(' and '),solo=names.length===1,ready=r.phase==='ready',last=r.index===r.questions.length-1;
+  const feedback=r.phase==='retry'?`Try again, ${name}! You can still earn a spin.`:r.phase==='feedback'?`Correct, ${name}! ${last?'Time to spin the reward wheel!':'One more question before the reward wheel!'}`:r.phase==='reveal'?`${name} won ${rewardName(r.result)}!`:'';
+  const prompt=ready?'Answer the questions, then spin for a surprise reward.':wheel?(r.phase==='reveal'?rewardName(r.result):`${name}, spin the reward wheel!`):q.prompt;
+  return {token:this.token(),phase:r.phase,role:ready&&!solo?'both':role,name,teamNames,kind:wheel?'wheel':ready?'ready':q.kind,number:wheel?r.spinIndex+1:ready?0:r.index+1,total:r.questions.length,prompt,choices:wheel||ready?[]:q.choices,speech:ready?`Get ready! ${teamNames}, answer ${solo?'one question':'a question each'}, then spin the reward wheel.`:wheel?(r.phase==='reveal'?feedback:r.phase==='spinning'?'The wheel is spinning!':`${name}, spin the reward wheel!`):r.phase==='retry'?`${feedback} ${q.speech}`:r.phase==='feedback'?feedback:q.speech,feedback,answer:r.phase==='feedback'?q.answer:null,correct:r.phase==='feedback',giant:false,next:ready?(solo?'I am ready!':'We are ready!'):r.phase==='retry'?'Try again':r.phase==='wheel'?'SPIN!':r.phase==='spinning'?'Spinning…':r.phase==='reveal'?(r.spinIndex===r.earned.length-1?'Let’s play!':'Next spin'):last?'Reward wheel':`${names[r.index+1]}'s turn`,wheel:wheel?{index:r.phase==='wheel'?null:WHEEL_REWARDS.indexOf(r.result)}:null};
  }
 }

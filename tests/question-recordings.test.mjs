@@ -5,7 +5,7 @@ import {questionRecordings} from '../dist/question-recordings.js';
 import {mathFacts} from '../dist/learning.js';
 import {ANIMALS} from '../dist/turtles/animals.js';
 import {TEAM_REWARDS} from '../dist/turtles/team-rewards.js';
-import {RampageQuestions} from '../dist/turtles/rampage-questions.js';
+import {RampageQuestions,WHEEL_REWARDS} from '../dist/turtles/rampage-questions.js';
 const checked=new Set();
 function recorded(text){
  const files=questionRecordings(text);assert.ok(files?.length,'Missing recording: '+text);
@@ -34,3 +34,5 @@ test('ready screens, retries and every animal/team reward can speak without Andr
  }
  assert.equal(questionRecordings('An unknown prompt'),null);
 });
+
+test('every wheel result and spin prompt has recorded speech',()=>{for(const role of ['jj','michelle'])for(const result of WHEEL_REWARDS){const q=new RampageQuestions();q.start(null,null,[role]);q.round.earned=[role];q.round.result=result;for(const phase of ['wheel','spinning','reveal']){q.round.phase=phase;recorded(q.snapshot().speech);}}});

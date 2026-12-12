@@ -57,7 +57,7 @@ test('recorded retry encouragement and the question play in order; closing cance
   removeAttribute(){}
   load(){}
  };
- f.play('Try again, JJ! You can still earn your T-rex. JJ, find the letter B.');
+ f.play('Try again, JJ! You can still earn a spin. JJ, find the letter B.');
  assert.equal(clips.length,1);assert.match(clips[0].url,/question-recordings\/.*\.wav$/);
  clips[0].onended();assert.equal(clips.length,2);assert.notEqual(clips[1].url,clips[0].url);
  stopQuestionAudio();assert.equal(clips[1].paused,true);clips[1].onended();t.mock.timers.tick(10000);
