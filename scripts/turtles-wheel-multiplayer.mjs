@@ -53,6 +53,18 @@ try{
  await dad.waitForTimeout(110);
  await dad.locator('#screen').screenshot({path:'test-results/turtle-weapons.png'});
  console.log('PASS both turtle weapon rewards work from the connected children’s devices');
+ await dad.evaluate(()=>{const e=__turtles.engine;e.powers.jj=e.powers.michelle=0;});
+ await spinFor('pinkHeart','pinkHeart');
+ assert.equal(await dad.evaluate(()=>__turtles.engine.heartWave.units.length),100);
+ for(const p of [jj,michelle]){
+  await p.waitForFunction(()=>document.querySelector('#attack small').textContent==='HEART'&&document.querySelector('#power-status').textContent.includes('/100'));
+  assert.equal(await p.locator('#power-attack').isVisible(),false);
+  assert.ok(await p.locator('#shield').isVisible());assert.ok(await p.locator('#jump').isVisible());
+ }
+ await Promise.all([jj.locator('#attack').tap(),michelle.locator('#attack').tap()]);
+ await dad.waitForFunction(()=>__turtles.engine.heartWave.remaining<100);
+ await michelle.screenshot({path:'test-results/turtles-heart-phone.png'});
+ console.log('PASS two Pink Heart winners share one 100-enemy wave with turtle controls');
  await jj.evaluate(()=>__turtles.connection.close());await dad.waitForFunction(()=>!__turtles.engine.connected.jj);
  await dad.locator('#questions').click();await michelle.waitForFunction(()=>__turtles.state.question?.phase==='ready');assert.equal(await michelle.evaluate(()=>__turtles.state.question.total),1);
  assert.ok(!(await michelle.locator('#quiz-parent-prompt').textContent()).includes('JJ'));

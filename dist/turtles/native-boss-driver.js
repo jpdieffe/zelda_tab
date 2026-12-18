@@ -73,7 +73,7 @@ export class NativeBossDriver{
   });
   if(this.specials.danger){
    // Keep each wave unit's identity when forwarding a missile hit.
-   const targets=e.enemies.map(t=>({...t,target:t,role:t.ambush?'wave'+t.id:t.slot}));
+   const targets=e.enemies.map(t=>({...t,target:t,role:t.ambush?'wave'+e.waves.findIndex(w=>w.owns(t))+':'+t.id:t.slot}));
    this.specials.step(dt,e.world,e.ram,targets,(p,source)=>
     e.hitEnemy(p.target,{...p,face:source.x<p.x?1:-1},16));
   }

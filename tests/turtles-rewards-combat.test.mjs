@@ -17,7 +17,7 @@ function advance(e,seconds){for(let i=0;i<Math.ceil(seconds/.02);i++)e.step(.02)
 function answers(q){q.advance(q.token());for(const role of q.round.questions){const current=q.round.questions[q.round.index];q.answer(q.token(),current.choices.indexOf(current.answer));q.advance(q.token());}}
 function spin(e,id){e.questions.random=()=>(WHEEL_REWARDS.indexOf(id)+.5)/WHEEL_REWARDS.length;const role=e.questions.snapshot().role;e.questionAction(role,'next',e.questions.token());e.questions.step(4);e.questionAction(role,'next',e.questions.token());}
 test('no animal or reward is selected or announced before all correct answers',()=>{const q=new RampageQuestions(()=>{throw Error('Randomness used before spin');});q.start({jj:'trex',michelle:'unicorn'},'ambush');for(const phase of ['ready','question','retry','feedback']){q.round.phase=phase;const s=JSON.stringify(q.snapshot());assert.ok(!/T-rex|unicorn|ambush|forms/.test(s));assert.deepEqual(q.round.rewards,{});}q.round.phase='ready';answers(q);assert.equal(q.round.phase,'wheel');assert.equal(q.round.result,undefined);});
-test('wheel contains every form, both turtle weapons, a heart and a skull; every slice can be awarded only after a spin',()=>{assert.deepEqual(WHEEL_REWARDS,[...Object.keys(ANIMALS),'stomp','porcupine','heal','ambush']);assert.equal(REWARD_ICONS.length,WHEEL_REWARDS.length);for(const [index,id]of WHEEL_REWARDS.entries()){const q=new RampageQuestions(()=>(index+.5)/WHEEL_REWARDS.length);q.start(null,null,['michelle']);answers(q);const stale=q.token();q.advance(stale);assert.equal(q.round.phase,'spinning');assert.equal(q.advance(stale),null);assert.equal(q.advance(q.token()),null);assert.deepEqual(q.round.rewards,{});q.step(3.5);assert.equal(q.round.phase,'reveal');assert.equal(q.round.rewards.michelle,id);assert.deepEqual(q.advance(q.token()),['michelle']);assert.equal(q.round,null);}});
+test('wheel contains every form, all three turtle weapons, a red heart and a skull; every slice can be awarded only after a spin',()=>{assert.deepEqual(WHEEL_REWARDS,[...Object.keys(ANIMALS),'stomp','porcupine','pinkHeart','heal','ambush']);assert.equal(REWARD_ICONS.length,WHEEL_REWARDS.length);for(const [index,id]of WHEEL_REWARDS.entries()){const q=new RampageQuestions(()=>(index+.5)/WHEEL_REWARDS.length);q.start(null,null,['michelle']);answers(q);const stale=q.token();q.advance(stale);assert.equal(q.round.phase,'spinning');assert.equal(q.advance(stale),null);assert.equal(q.advance(q.token()),null);assert.deepEqual(q.round.rewards,{});q.step(3.5);assert.equal(q.round.phase,'reveal');assert.equal(q.round.rewards.michelle,id);assert.deepEqual(q.advance(q.token()),['michelle']);assert.equal(q.round,null);}});
 test('both kids spin after both questions, and powers start together after the last reveal',()=>{const {e}=setup();e.startQuestions();answers(e.questions);spin(e,'dragon');assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.questions.snapshot().role,'michelle');spin(e,'octopus');assert.deepEqual(e.powers,{jj:45,michelle:45});assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'octopus'});assert.equal(e.paused,false);});
 test('heart heals the team and skull streams enemies for thirty seconds; cancelling grants nothing',()=>{const {e,r}=setup();put(r,0x44a,8);put(r,0x4ba,12);put(r,0x1aa0,17);e.michelle.hp=4;e.world=readWorld(r);e.startQuestions();answers(e.questions);spin(e,'heal');assert.equal(word(r,0x44a),8);spin(e,'ambush');assert.equal(word(r,0x44a),48);assert.equal(word(r,0x4ba),80);assert.equal(e.michelle.hp,64);assert.equal(word(r,0x1aa0),17);assert.equal(e.ambush.units.length,50);assert.equal(e.ambush.units.at(-1).delay,30);e.startQuestions();answers(e.questions);e.questionAction('jj','next',e.questions.token());e.cancelQuestions();assert.equal(e.ambush.units.length,50);});
 test('yellow hits immediately and accepts repeated presses for every animal and child',()=>{for(const role of ['jj','michelle'])for(const id of Object.keys(SPECIALS)){const {e,r}=setup();e.powers[role]=45;e.animalForms[role]=id;put(r,0x478,220);put(r,0x47c,180);Object.assign(e.michelle,{x:220,y:180,face:1});const t=enemy(r,0x8d0,80),far=enemy(r,0x940,12,145);e.world=readWorld(r);assert.equal(e.action(role,'attack'),true);const p=role==='jj'?e.world.jj:e.michelle;assert.ok(p.x<150,id+' zipped immediately');assert.equal(p.face,-1);assert.equal(e.animalPose(role).kind,'melee');assert.equal(word(r,t.slot+0x46),1,id+' hits without advancing time');assert.equal(e.meleeCooldowns[role],0);put(r,t.slot+0x46,0);assert.equal(e.action(role,'attack'),true,'recovery never blocks the next press');assert.equal(word(r,t.slot+0x46),1);assert.equal(word(r,far.slot+0x46),0,'distant enemies untouched');assert.equal(e.animalCombat.projectiles.length,0);}});
@@ -30,7 +30,112 @@ test('yellow remains instant during a blue windup without cancelling the blast',
 test('reinforcements initialize original collision data, reserve slots, and hand off all native behavior',()=>{const {e,r}=setup();e.rom=rom;const reserved=enemy(r,0x8d0,200);put(r,0x8e4,0x144);const before=r.slice(0x8d0,0x940);const unit={type:352,x:238,y:180,face:-1,hp:12};const slot=spawnNativeSoldier(r,rom,unit);assert.ok(slot>0x8d0);assert.equal(word(r,slot+0x14),352);assert.equal(word(r,slot+0x16),0);assert.ok(word(r,slot+0x44));assert.ok(word(r,slot+0x4a));assert.deepEqual(r.slice(0x8d0,0x940),before);put(r,slot+8,120);put(r,slot+0x4a,4);syncNativeSoldier(r,unit,.2);assert.equal(unit.x,120);assert.equal(unit.hp,4);put(r,slot+0x4a,0);syncNativeSoldier(r,unit,.02);assert.equal(unit.hp,0);while(spawnNativeSoldier(r,rom,{type:358,x:8,y:180,face:1,hp:12}));let free=0;for(let s=0x8d0;s<0xcc0;s+=0x70)if(!word(r,s+0x14))free++;assert.equal(free,2);});
 test('native boss background decoder keeps transparent pixels, original colors and flips',()=>{const r=new Uint8Array(131072),v=new Uint8Array(65536);r[0x1e86]=16;r[0x1ece]=0;put(r,0x17d0,1);put(r,0x3202,31);v[0]=128;const bg=bossBackground(r,v);assert.deepEqual([...bg.slice(0,4)],[255,0,0,255]);assert.equal(bg[7],0);put(v,8192,0x4000);const flip=bossBackground(r,v);assert.equal(flip[3],0);assert.equal(flip[7*4+3],255);});
 
-test('both weapon rewards keep normal turtle controls and take over only yellow',()=>{
+test('Pink Heart heals everyone once after both spins and the winners share one challenge',()=>{
+ const {e,r}=setup();put(r,0x44a,5);put(r,0x4ba,8);e.michelle.hp=3;e.world=readWorld(r);
+ e.startQuestions();answers(e.questions);spin(e,'pinkHeart');
+ assert.equal(e.heartWave.remaining,0);assert.equal(e.michelle.hp,3);
+ spin(e,'pinkHeart');
+ assert.deepEqual([word(r,0x44a),word(r,0x4ba),e.michelle.hp],[48,80,64]);
+ assert.equal(e.effects.filter(f=>f.type==='heal').length,1);
+ assert.equal(e.snapshot().heartRemaining,100);assert.equal(e.heartWave.units.length,100);
+ for(const role of e.children){
+  assert.equal(e.weapon(role).name,'Pink Heart');assert.ok(!e.isAnimal(role)&&!e.action(role,'power'));
+  assert.ok(e.action(role,'jump'));assert.ok(e.action(role,'shield'));assert.ok(!e.action(role,'attack'));
+ }
+ advance(e,46);
+ assert.equal(e.heartWave.remaining,100);assert.equal(e.heartWave.targets.length,4);
+ assert.ok(e.children.every(role=>e.weapon(role).name==='Pink Heart'));
+});
+test('either child can fire hearts behind them and retarget across lanes when a foe disappears',()=>{
+ for(const role of ['jj','michelle']){
+  const {e,r}=setup();e.connect(role==='jj'?'michelle':'jj',false);
+  put(r,0x478,160);put(r,0x47c,165);put(r,0x474,0);Object.assign(e.michelle,{x:160,y:165,face:1});
+  const a=enemy(r,0x8d0,90,165),b=enemy(r,0x940,240,204);
+  e.world=readWorld(r);e.startQuestions();answers(e.questions);spin(e,'pinkHeart');
+  assert.ok(e.action(role,'attack'));assert.ok(!e.action(role,'attack'));
+  const shot=e.weapons.shots[0];assert.equal(shot.face,-1);assert.equal(shot.id,'pinkHeart');
+  advance(e,.08);put(r,a.slot+0x14,0);advance(e,.1);assert.equal(shot.face,1);assert.ok(shot.y>165);
+  advance(e,.5);assert.equal(word(r,b.slot+0x56),24);assert.equal(e.heartWave.remaining,100);
+ }
+});
+test('hearts favor visible challenge fighters over a closer boss or a boss projectile',()=>{
+ const {e,r}=setup();e.rom=rom;e.startQuestions();answers(e.questions);spin(e,'heal');spin(e,'pinkHeart');
+ Object.assign(e.michelle,{x:128,y:176});enemy(r,0x8d0,110,176);put(r,0x8e4,0x1ae);
+ enemy(r,0x940,114,176);put(r,0x954,0xdc);
+ e.step(.02);const u=e.heartWave.units[0];assert.ok(u.nativeSlot);
+ put(r,u.nativeSlot,0x1234);e.world=readWorld(r);e.action('michelle','attack');
+ assert.equal(e.weapons.shots[0].target,u.nativeSlot+':'+u.type);
+});
+test('heart attacks defeat 100 distinct fighters, then return yellow and clear the last shots',()=>{
+ const {e}=setup();e.startQuestions();answers(e.questions);spin(e,'heal');spin(e,'pinkHeart');
+ const wave=e.heartWave.units,seen=new Set();let time=0;
+ while(e.heartWave.remaining&&time<120){
+  e.input('michelle',{x:0,y:0,attack:true});e.step(.05);time+=.05;
+  for(const u of wave)if(!u.queued&&u.hp>0)seen.add(u.id);
+  assert.ok(e.heartWave.targets.length<=4);
+ }
+ assert.ok(time>45&&time<120);assert.equal(seen.size,100);assert.ok(wave.every(u=>u.hp===0));
+ assert.equal(e.heartWave.remaining,0);assert.equal(e.heartWinners.size,0);assert.equal(e.weapons.shots.length,0);
+ assert.ok(!e.weapon('michelle'));assert.match(e.notice,/All 100/);assert.ok(e.action('michelle','attack'));assert.ok(e.michelle.attack>0);
+});
+test('heart progress survives a stage transition, reconnect, save, repeat win and timed reward',async()=>{
+ const {e,r}=setup();e.startQuestions();answers(e.questions);spin(e,'pinkHeart');spin(e,'ambush');
+ advance(e,3);const t=e.heartWave.targets[0];
+ assert.ok(e.hitEnemy(t,t,20));assert.equal(e.heartWave.remaining,99);
+ e.connect('jj',false);assert.ok(!e.weapon('jj'));put(r,0x82,1);e.step(.02);
+ assert.equal(e.heartWave.remaining,99);assert.equal(e.ambush.remaining,0);
+ e.gm.getState=()=>state.slice();e.michelle.hp=31;const saved=e.save();
+ await e.restoreFamily(saved.family);
+ assert.equal(e.michelle.hp,31);assert.equal(e.heartWave.remaining,99);
+ e.connect('jj',true);assert.equal(e.weapon('jj').name,'Pink Heart');
+ e.startQuestions();answers(e.questions);spin(e,'stomp');spin(e,'pinkHeart');
+ assert.equal(e.heartWave.remaining,99);assert.equal(e.weapon('jj').name,'Stomp Laser');
+ e.powers.jj=.01;e.step(.02);assert.equal(e.weapon('jj').name,'Pink Heart');
+ await e.restoreFamily();assert.equal(e.heartWave.remaining,0);assert.equal(e.heartWinners.size,0);
+ assert.ok(e.children.every(role=>!e.weapon(role)));
+});
+test('the stage prompt cannot soak up homing shots or occupy the combat budget',()=>{
+ const {e,r}=setup();const sign=enemy(r,0x8d0,208,176);
+ put(r,sign.slot+0x14,0xc4);put(r,sign.slot+0x4a,48);
+ const foe=enemy(r,0x940,20,176);e.world=readWorld(r);
+ assert.deepEqual(e.world.enemies.map(t=>t.slot),[foe.slot]);
+ Object.assign(e.michelle,{x:190,y:176});e.equipPower('michelle','porcupine');
+ assert.ok(e.action('michelle','attack'));assert.equal(e.weapons.shots[0].face,-1);
+});
+test('blocked reinforcements stay off screen, untargetable and cannot overwrite stage actors',()=>{
+ const {e,r}=setup();e.rom=rom;
+ for(let i=0;i<9;i++)enemy(r,0x8d0+i*0x70,90+i*5);
+ const before=r.slice(0x8d0,0xcc0);e.ambush.start(e.world);advance(e,4);
+ assert.deepEqual(r.slice(0x8d0,0xcc0),before);assert.equal(e.ambush.targets.length,0);
+ assert.ok(e.ambush.units.every(u=>u.queued&&u.x>256));assert.equal(e.ambush.remaining,50);
+ const u=e.ambush.units[0];assert.ok(!e.hitEnemy(u,u,100));
+ r.fill(0,0x8d0,0xcc0);advance(e,.2);assert.equal(e.ambush.units.filter(t=>t.nativeSlot).length,1);
+ advance(e,4);assert.equal(e.ambush.units.filter(t=>t.nativeSlot).length,4);
+ assert.equal(e.ambush.remaining,50);
+});
+test('a lost slot is retried, a stranded thrower returns and a recycled slot cannot revive a defeat',()=>{
+ const {e,r}=setup();e.rom=rom;e.ambush.start(e.world,{count:3,duration:0});e.step(.02);
+ const u=e.ambush.units[0],slot=u.nativeSlot;
+ put(r,slot+8,-31);advance(e,1);assert.equal(u.x,-31);advance(e,1.2);assert.equal(u.x,10);
+ put(r,slot+0x14,196);const other=r.slice(slot,slot+0x70);e.step(.02);
+ assert.ok(u.queued&&!u.nativeSlot);assert.equal(e.ambush.remaining,3);
+ advance(e,1);assert.ok(e.ambush.targets.includes(u));assert.deepEqual(r.slice(slot,slot+0x70),other);
+ assert.ok(e.hitEnemy(u,u,24));assert.equal(e.ambush.remaining,2);
+ const v=e.ambush.units[1],reused=v.nativeSlot;assert.ok(reused);
+ put(r,reused+0x4a,0);e.step(.02);assert.equal(e.ambush.remaining,1);
+ put(r,reused+0x4a,16);e.step(.02);assert.ok(!v.nativeSlot);assert.equal(v.hp,0);assert.equal(e.ambush.remaining,1);
+});
+test('overlapping skull, boss and heart waves take turns, cap at four and retire only the expired rush queue',()=>{
+ const {e}=setup();e.rom=rom;e.startQuestions();answers(e.questions);spin(e,'ambush');spin(e,'pinkHeart');
+ e.bosses.sync(e.ram);e.bosses.rush.start(e.world,{count:30,duration:2,bothSides:true});e.bosses.rushLeft=3;
+ advance(e,2.5);
+ const active=()=>e.waves.flatMap(w=>w.units.filter(t=>t.nativeSlot));
+ assert.ok(e.waves.every(w=>w.units.some(u=>u.nativeSlot)));assert.equal(active().length,4);
+ assert.equal(new Set(active().map(t=>t.nativeSlot)).size,4);
+ advance(e,1);assert.equal(active().length,4);assert.ok(e.bosses.rush.units.every(t=>!t.queued));
+ assert.equal(e.ambush.remaining,50);assert.equal(e.heartWave.remaining,100);
+});
+test('both timed weapon rewards keep normal turtle controls and take over only yellow',()=>{
  for(const role of ['jj','michelle'])for(const id of ['stomp','porcupine']){
   const {e}=setup();
   e.connect(role==='jj'?'michelle':'jj',false);

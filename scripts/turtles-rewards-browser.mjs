@@ -5,14 +5,14 @@ const server=serve(4221),browser=await chromium.launch({channel:'chrome',headles
 try{
  const page=await browser.newPage({viewport:{width:1100,height:760}}),errors=[];page.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message);});
  await page.goto('http://127.0.0.1:4221/turtles/?test=1&role=dad');await page.waitForFunction(()=>window.__turtles?.engine?.ready,null,{timeout:100000});
- await page.evaluate(()=>{const e=__turtles.engine;e.connect('jj',true);e.startQuestions();});
+ await page.evaluate(()=>{const e=__turtles.engine;e.connect('jj',true);e.questions.random=()=>0;e.startQuestions();});
  assert.ok(!(await page.locator('#quiz-prompt').textContent()).includes('T-rex'));
  await page.locator('#quiz-next').click();
  const answer=await page.evaluate(()=>{const q=__turtles.engine.questions.round.questions[0];return q.choices.indexOf(q.answer);});
  await page.locator('.quiz-choice').nth(answer).click();await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='feedback');await page.locator('#quiz-next').click();
  await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='wheel');await page.locator('.reward-wheel').waitFor({state:'visible'});await page.screenshot({path:'test-results/turtles-reward-wheel.png'});
- await page.locator('#quiz-next').click();await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='reveal');assert.equal(await page.locator('.reward-disc span').count(),23);await page.locator('#quiz-next').click();await page.waitForFunction(()=>!__turtles.engine.paused);
- console.log('PASS question first, 23-icon wheel, explicit spin, reveal, resume');
+ await page.locator('#quiz-next').click();await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='reveal');assert.equal(await page.locator('.reward-disc span').count(),24);await page.locator('#quiz-next').click();await page.waitForFunction(()=>!__turtles.engine.paused);
+ console.log('PASS question first, 24-icon wheel, explicit spin, reveal, resume');
  await page.evaluate(()=>{const e=__turtles.engine;e.powers.jj=0;e.ambush.start(e.world,{count:8,duration:2});window.safe=setInterval(()=>{e.ram[0x44a]=48;e.ram[0x4ba]=80;},50);});
  await page.waitForFunction(()=>__turtles.engine.ambush.units.filter(u=>u.nativeSlot).length>=2,null,{timeout:12000});
  await page.waitForTimeout(2500);

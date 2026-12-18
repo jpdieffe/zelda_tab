@@ -22,7 +22,11 @@ export class BossBattles{
  }
  step(dt,world,r,players,hurt,announce){
   if(!world.active)return;
+  const running=this.rushLeft>0;
   this.rushLeft=Math.max(0,this.rushLeft-dt);
+  // The boss calls for help for one minute. Discard overdue requests at
+  // the end of the timer, leaving anyone already fighting on the field.
+  if(running&&!this.rushLeft)this.rush.units=this.rush.units.filter(u=>!u.queued);
   for(const role of Object.keys(this.hurt))this.hurt[role]=Math.max(0,this.hurt[role]-dt);
   for(const b of this.records.values()){
    if(!b.hp||b.hp>0x7fff){b.special=null;continue;}
@@ -70,9 +74,9 @@ export class BossBattles{
    if(data.healthVersion!==HEALTH_VERSION&&hp>0&&hp<=0x7fff){hp=clamp(Math.round(hp*max/b.max),1,max);put(r,b.slot+0x4a,hp);}
    this.records.set(b.slot,{slot:b.slot,type:b.type,max,hp,half:b.half===true,clock:clamp(Number(b.clock)||0,0,30),special:null});
   }
-  if(Array.isArray(data.rush)&&data.rush.length<=600){
-   this.rush.units=data.rush.filter(u=>['x','y','hp','delay','speed'].every(k=>Number.isFinite(u[k]))).map(u=>({...u,ambush:true}));this.rush.level=world.level;this.rush.previous=world;this.rushLeft=clamp(Number(data.rushLeft)||0,0,60);
-  }
+  this.rush.restore(world,data.rush);
+  this.rushLeft=clamp(Number(data.rushLeft)||0,0,60);
+  if(!this.rushLeft)this.rush.units=this.rush.units.filter(u=>!u.queued);
  }
  draw(c,forms,{hud=true}={}){
   for(const b of this.records.values()){

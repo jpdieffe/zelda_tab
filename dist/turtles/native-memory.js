@@ -55,6 +55,10 @@ export function readWorld(r){
  const enemies=[];
  for(let slot=0x8d0;slot<0xcc0;slot+=0x70){
   const e=readPlayer(r,slot);e.boss=isBoss(e.type);e.priority=word(r,slot+0x44);e.hit=word(r,slot+0x46);e.cooldown=word(r,slot+0x5a);
+  // CODE_039808 draws a flashing stage prompt in an enemy slot. Its
+  // collision defaults include HP, but it has no damage handler.
+  // Type 4 is a linked visual with a no-op handler (CODE_03AAB2).
+  if(e.type===0xc4||e.type===4)continue;
   // Rat King owns the HP; his linked boat owns the collision receiver.
   // Do not expose the hull as another independently damageable enemy.
   if(e.type===0x14c)continue;
