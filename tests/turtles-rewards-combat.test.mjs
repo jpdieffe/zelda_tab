@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {NativeBossDriver,STORM_RECHARGE} from '../dist/turtles/native-boss-driver.js';
 import {BOSSES} from '../dist/turtles/boss-info.js';
+import {PRETZEL_HP} from '../dist/turtles/pretzel-battle.js';
 import {NativeEngine} from '../dist/turtles/native-engine.js';
 import {ANIMALS} from '../dist/turtles/animals.js';
 import {SPECIALS,forwardTarget,SPECIAL_RECHARGE} from '../dist/turtles/animal-combat.js';
@@ -17,7 +18,7 @@ function advance(e,seconds){for(let i=0;i<Math.ceil(seconds/.02);i++)e.step(.02)
 function answers(q){q.advance(q.token());for(const role of q.round.questions){const current=q.round.questions[q.round.index];q.answer(q.token(),current.choices.indexOf(current.answer));q.advance(q.token());}}
 function spin(e,id){e.questions.random=()=>(WHEEL_REWARDS.indexOf(id)+.5)/WHEEL_REWARDS.length;const role=e.questions.snapshot().role;e.questionAction(role,'next',e.questions.token());e.questions.step(4);e.questionAction(role,'next',e.questions.token());}
 test('no animal or reward is selected or announced before all correct answers',()=>{const q=new RampageQuestions(()=>{throw Error('Randomness used before spin');});q.start({jj:'trex',michelle:'unicorn'},'ambush');for(const phase of ['ready','question','retry','feedback']){q.round.phase=phase;const s=JSON.stringify(q.snapshot());assert.ok(!/T-rex|unicorn|ambush|forms/.test(s));assert.deepEqual(q.round.rewards,{});}q.round.phase='ready';answers(q);assert.equal(q.round.phase,'wheel');assert.equal(q.round.result,undefined);});
-test('wheel contains every form, all three turtle weapons, a red heart and a skull; every slice can be awarded only after a spin',()=>{assert.deepEqual(WHEEL_REWARDS,[...Object.keys(ANIMALS),'stomp','porcupine','pinkHeart','heal','ambush']);assert.equal(REWARD_ICONS.length,WHEEL_REWARDS.length);for(const [index,id]of WHEEL_REWARDS.entries()){const q=new RampageQuestions(()=>(index+.5)/WHEEL_REWARDS.length);q.start(null,null,['michelle']);answers(q);const stale=q.token();q.advance(stale);assert.equal(q.round.phase,'spinning');assert.equal(q.advance(stale),null);assert.equal(q.advance(q.token()),null);assert.deepEqual(q.round.rewards,{});q.step(3.5);assert.equal(q.round.phase,'reveal');assert.equal(q.round.rewards.michelle,id);assert.deepEqual(q.advance(q.token()),['michelle']);assert.equal(q.round,null);}});
+test('wheel contains every form, turtle weapons and Pretzel Ride, a red heart and a skull; every slice can be awarded only after a spin',()=>{assert.deepEqual(WHEEL_REWARDS,[...Object.keys(ANIMALS),'stomp','porcupine','pretzel','pinkHeart','heal','ambush']);assert.equal(REWARD_ICONS.length,WHEEL_REWARDS.length);for(const [index,id]of WHEEL_REWARDS.entries()){const q=new RampageQuestions(()=>(index+.5)/WHEEL_REWARDS.length);q.start(null,null,['michelle']);answers(q);const stale=q.token();q.advance(stale);assert.equal(q.round.phase,'spinning');assert.equal(q.advance(stale),null);assert.equal(q.advance(q.token()),null);assert.deepEqual(q.round.rewards,{});q.step(3.5);assert.equal(q.round.phase,'reveal');assert.equal(q.round.rewards.michelle,id);assert.deepEqual(q.advance(q.token()),['michelle']);assert.equal(q.round,null);}});
 test('both kids spin after both questions, and powers start together after the last reveal',()=>{const {e}=setup();e.startQuestions();answers(e.questions);spin(e,'dragon');assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.questions.snapshot().role,'michelle');spin(e,'octopus');assert.deepEqual(e.powers,{jj:45,michelle:45});assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'octopus'});assert.equal(e.paused,false);});
 test('heart heals the team and skull streams enemies for thirty seconds; cancelling grants nothing',()=>{const {e,r}=setup();put(r,0x44a,8);put(r,0x4ba,12);put(r,0x1aa0,17);e.michelle.hp=4;e.world=readWorld(r);e.startQuestions();answers(e.questions);spin(e,'heal');assert.equal(word(r,0x44a),8);spin(e,'ambush');assert.equal(word(r,0x44a),48);assert.equal(word(r,0x4ba),80);assert.equal(e.michelle.hp,64);assert.equal(word(r,0x1aa0),17);assert.equal(e.ambush.units.length,50);assert.equal(e.ambush.units.at(-1).delay,30);e.startQuestions();answers(e.questions);e.questionAction('jj','next',e.questions.token());e.cancelQuestions();assert.equal(e.ambush.units.length,50);});
 test('yellow hits immediately and accepts repeated presses for every animal and child',()=>{for(const role of ['jj','michelle'])for(const id of Object.keys(SPECIALS)){const {e,r}=setup();e.powers[role]=45;e.animalForms[role]=id;put(r,0x478,220);put(r,0x47c,180);Object.assign(e.michelle,{x:220,y:180,face:1});const t=enemy(r,0x8d0,80),far=enemy(r,0x940,12,145);e.world=readWorld(r);assert.equal(e.action(role,'attack'),true);const p=role==='jj'?e.world.jj:e.michelle;assert.ok(p.x<150,id+' zipped immediately');assert.equal(p.face,-1);assert.equal(e.animalPose(role).kind,'melee');assert.equal(word(r,t.slot+0x46),1,id+' hits without advancing time');assert.equal(e.meleeCooldowns[role],0);put(r,t.slot+0x46,0);assert.equal(e.action(role,'attack'),true,'recovery never blocks the next press');assert.equal(word(r,t.slot+0x46),1);assert.equal(word(r,far.slot+0x46),0,'distant enemies untouched');assert.equal(e.animalCombat.projectiles.length,0);}});
@@ -30,6 +31,74 @@ test('yellow remains instant during a blue windup without cancelling the blast',
 test('reinforcements initialize original collision data, reserve slots, and hand off all native behavior',()=>{const {e,r}=setup();e.rom=rom;const reserved=enemy(r,0x8d0,200);put(r,0x8e4,0x144);const before=r.slice(0x8d0,0x940);const unit={type:352,x:238,y:180,face:-1,hp:12};const slot=spawnNativeSoldier(r,rom,unit);assert.ok(slot>0x8d0);assert.equal(word(r,slot+0x14),352);assert.equal(word(r,slot+0x16),0);assert.ok(word(r,slot+0x44));assert.ok(word(r,slot+0x4a));assert.deepEqual(r.slice(0x8d0,0x940),before);put(r,slot+8,120);put(r,slot+0x4a,4);syncNativeSoldier(r,unit,.2);assert.equal(unit.x,120);assert.equal(unit.hp,4);put(r,slot+0x4a,0);syncNativeSoldier(r,unit,.02);assert.equal(unit.hp,0);while(spawnNativeSoldier(r,rom,{type:358,x:8,y:180,face:1,hp:12}));let free=0;for(let s=0x8d0;s<0xcc0;s+=0x70)if(!word(r,s+0x14))free++;assert.equal(free,2);});
 test('native boss background decoder keeps transparent pixels, original colors and flips',()=>{const r=new Uint8Array(131072),v=new Uint8Array(65536);r[0x1e86]=16;r[0x1ece]=0;put(r,0x17d0,1);put(r,0x3202,31);v[0]=128;const bg=bossBackground(r,v);assert.deepEqual([...bg.slice(0,4)],[255,0,0,255]);assert.equal(bg[7],0);put(v,8192,0x4000);const flip=bossBackground(r,v);assert.equal(flip[3],0);assert.equal(flip[7*4+3],255);});
 
+test('two Pretzel Ride winners stay turtles, share a boss and keep jump and shield',()=>{
+ const {e}=setup();e.startQuestions();answers(e.questions);spin(e,'pretzel');
+ assert.equal(e.pretzel.boss,null);
+ spin(e,'pretzel');
+ assert.equal(e.snapshot().pretzelHP,PRETZEL_HP);
+ assert.equal(e.enemies.filter(t=>t===e.pretzel.boss).length,1);
+ for(const role of ['jj','michelle']){
+  assert.ok(e.ridingPretzel(role));assert.ok(!e.isAnimal(role)&&!e.isGiant(role));
+  assert.equal(e.weapon(role).name,'Pretzel Ride');assert.ok(!e.action(role,'power'));
+  assert.ok(e.action(role,'attack'));assert.ok(!e.action(role,'attack'));
+  assert.ok(e.action(role,'jump'));assert.ok(e.action(role,'shield'));assert.ok(!e.action(role,'attack'));
+ }
+ assert.equal(e.weapons.shots.length,2);advance(e,1);
+ assert.equal(e.pretzel.boss.hp,PRETZEL_HP-24);
+ const boss=e.pretzel.boss;e.startQuestions();answers(e.questions);spin(e,'pretzel');spin(e,'heal');
+ assert.equal(e.pretzel.boss,boss);assert.equal(boss.hp,PRETZEL_HP-24);
+});
+test('Bad Pretzel locks the lane, respects jump and shield, and throws a larger volley below half health',()=>{
+ for(const defense of ['none','move','jump','shield']){
+  const {e}=setup();e.connect('jj',false);Object.assign(e.michelle,{x:120,y:185});
+  e.startQuestions();answers(e.questions);spin(e,'pretzel');
+  advance(e,1.6);assert.equal(e.pretzel.phase,'warning');assert.equal(e.pretzel.boss.y,185);
+  const remaining=e.pretzel.time;e.pause(true);advance(e,2);assert.equal(e.pretzel.time,remaining);e.pause(false);
+  if(defense==='move')e.michelle.y=150;
+  advance(e,.78);
+  if(['jump','shield'].includes(defense))assert.ok(e.action('michelle',defense));
+  advance(e,.84);assert.equal(e.michelle.hp,defense==='none'?56:64,defense);
+  if(defense==='move')e.pretzel.boss.hp=PRETZEL_HP/2;
+  for(let i=0;i<180&&!e.pretzel.shards.length;i++)e.step(.02);
+  assert.equal(e.pretzel.shards.length,defense==='move'?5:3);
+ }
+});
+test('a solo rider can beat the boss with yellow and unlock it for Dad without using a native slot',()=>{
+ for(const role of ['jj','michelle']){
+  const {e,r}=setup();e.connect(role==='jj'?'michelle':'jj',false);
+  const before=r.slice(0x8d0,0xcc0);e.startQuestions();answers(e.questions);spin(e,'pretzel');
+  const boss=e.pretzel.boss;
+  for(let i=0;i<600&&e.pretzel.boss;i++){e.input(role,{x:0,y:0,attack:true});e.step(.05);}
+  assert.equal(boss.hp,0);assert.equal(e.pretzel.boss,null);assert.equal(e.pretzel.shards.length,0);
+  assert.ok(!e.ridingPretzel(role)&&!e.weapon(role));assert.equal(e.weapons.shots.length,0);assert.ok(e.action(role,'attack'));
+  assert.equal(e.hitEnemy(boss,boss,4),false);assert.deepEqual(r.slice(0x8d0,0xcc0),before);
+  assert.deepEqual(e.inventory.snapshot().items,[{name:'Bad Pretzel',type:'pretzel'}]);
+ }
+});
+test('the ride and damaged boss survive pause, reconnect, stage changes and saves with no expired attacks',async()=>{
+ const {e,r}=setup();e.startQuestions();answers(e.questions);spin(e,'pretzel');spin(e,'ambush');
+ advance(e,4);assert.ok(e.ambush.targets.length<=3);
+ const boss=e.pretzel.boss;assert.ok(e.hitEnemy(boss,boss,12));const hp=boss.hp;
+ assert.ok(e.action('jj','attack'));e.connect('jj',false);assert.ok(!e.ridingPretzel('jj'));
+ e.connect('jj',true);assert.ok(e.ridingPretzel('jj'));assert.equal(e.weapons.shots.length,0);
+ e.pretzel.shards.push({x:10,y:10,age:0,vx:0,vy:0});put(r,0x82,2);e.step(.02);
+ assert.equal(e.pretzel.shards.length,0);assert.equal(e.pretzel.boss.hp,hp);assert.equal(e.ambush.remaining,0);
+ e.gm.getState=()=>state.slice();const saved=e.save().family;
+ await e.restoreFamily(saved);assert.equal(e.pretzel.boss.hp,hp);assert.ok(e.ridingPretzel('jj'));assert.ok(!e.ridingPretzel('michelle'));
+ advance(e,46);assert.equal(e.pretzel.boss.hp,hp);assert.equal(e.weapon('jj').name,'Pretzel Ride');
+ await e.restoreFamily();assert.equal(e.pretzel.boss,null);assert.equal(e.pretzel.riders.size,0);
+});
+test('the boss takes team hits and a pretzel win cannot reset a Pink Heart challenge',()=>{
+ const {e,r}=setup();e.startQuestions();answers(e.questions);spin(e,'pinkHeart');spin(e,'stomp');
+ e.startQuestions();answers(e.questions);spin(e,'pretzel');spin(e,'heal');
+ const boss=e.pretzel.boss;
+ for(const [offset,value]of [[8,boss.x],[12,boss.y],[16,0],[0x44,1],[0x49,8]])put(r,0x5c0+offset,value);
+ e.step(.02);assert.equal(boss.hp,PRETZEL_HP-8,'Dad can strike the boss with his sai');
+ Object.assign(e.michelle,{x:120,y:boss.y});assert.ok(e.action('michelle','attack'));advance(e,.55);
+ assert.ok(boss.hp<=PRETZEL_HP-24,'a teammate can hit it with Stomp Laser');
+ boss.hp=1;assert.ok(e.hitEnemy(boss,boss,12));e.step(.02);
+ assert.equal(e.weapon('jj').name,'Pink Heart');assert.equal(e.heartWave.remaining,100);assert.ok(!e.ridingPretzel('jj'));
+});
 test('Pink Heart heals everyone once after both spins and the winners share one challenge',()=>{
  const {e,r}=setup();put(r,0x44a,5);put(r,0x4ba,8);e.michelle.hp=3;e.world=readWorld(r);
  e.startQuestions();answers(e.questions);spin(e,'pinkHeart');
@@ -204,7 +273,7 @@ function playingBoss(type){
  return {e,r,d};
 }
 test('every collected boss fires on command with native steering and no enemy movement',()=>{
- for(const type of Object.keys(BOSSES).map(Number)){
+ for(const type of [...Object.keys(BOSSES).map(Number),'pretzel']){
   const {e,r,d}=playingBoss(type),left=enemy(r,0x8d0,64),right=enemy(r,0x940,192);
   const before=r.slice(0x400,0x470);
   advance(e,.5);assert.equal(d.shots.length,0);

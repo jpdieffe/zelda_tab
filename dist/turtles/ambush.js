@@ -9,10 +9,12 @@ const ENTRY_INTERVAL=.4;
 // previous owners before a freed slot can be assigned to another soldier.
 export class ReinforcementQueue{
  constructor(){this.wait=0;this.next=0;this.retryNative=0;}
- step(waves,dt,world,players,hurt,native){
+ step(waves,dt,world,players,hurt,native,challenger=null){
   const owners=new Set(),standalone=[];
   this.retryNative=Math.max(0,this.retryNative-dt);
-  let active=0;
+  // A wheel boss also counts toward the bonus fighter limit.
+  let active=challenger?1:0;
+  if(challenger)standalone.push(challenger);
   for(const wave of waves){
    if(wave.level===null)continue;
    if(wave.level!==world.level){wave.clear();continue;}

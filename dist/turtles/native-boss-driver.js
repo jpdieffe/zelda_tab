@@ -1,9 +1,11 @@
+import {pretzelAvatar,drawSnack} from './pretzel-art.js';
 import {bossAvatar} from './boss-avatar.js';
 import {BossBattles} from './boss-battles.js';
 import {hitLane} from './directional-hits.js';
 
 export const STORM_RECHARGE=30;
 const attacks={
+ pretzel:['TWIST','#ff6337','pretzel'],
  0xfe:['CANNON','#ff8133','bolt'],
  0x144:['RAY GUN','#ffcd32','bolt'],
  0x146:['ROCKET FIST','#51edff','rocket'],
@@ -32,7 +34,7 @@ export class NativeBossDriver{
   this.specials.records.set(0x400,this.storm);
  }
  start(e){
-  this.frames=bossAvatar(this.item);
+  this.frames=this.item.type==='pretzel'?pretzelAvatar():bossAvatar(this.item);
   this.forms={[this.item.type]:{frames:this.frames,bossCrop:{x:0,y:0,w:128,h:120}}};
   this.face=e.world.dad.face;this.level=e.world.level;
  }
@@ -105,7 +107,8 @@ export class NativeBossDriver{
  drawShot(c,age){
   c.fillStyle=this.color+'88';c.fillRect(-26,-3,27,6);
   c.strokeStyle=this.color;c.fillStyle=this.color;c.lineWidth=4;
-  if(this.kind==='slash'){
+  if(this.kind==='pretzel')drawSnack(c,age,true);
+  else if(this.kind==='slash'){
    for(let i=0;i<2;i++){c.beginPath();c.arc(-13-7*i,0,20,-1.25,1.25);c.stroke();c.lineWidth=2;c.strokeStyle='#fff';}
   }else if(this.kind==='disc'){
    c.rotate(age*19);c.beginPath();c.arc(0,0,10,0,Math.PI*2);c.stroke();

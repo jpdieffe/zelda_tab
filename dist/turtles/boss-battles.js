@@ -94,5 +94,6 @@ export class BossBattles{
   let y=87;
   for(const b of this.records.values())if(b.hp>0&&b.hp<=0x7fff){c.fillStyle='#151725e8';c.fillRect(16,y,480,24);c.fillStyle='#64283c';c.fillRect(20,y+16,472,5);c.fillStyle='#ff6397';c.fillRect(20,y+16,472*clamp(b.hp/b.max,0,1),5);c.fillStyle='#fff0c4';c.font='bold 11px monospace';c.textAlign='left';c.fillText(`${BOSSES[b.type].toUpperCase()}  ${b.hp} / ${b.max}`,22,y+12);y+=26;}
   if(this.rushLeft>0){c.fillStyle='#1d102de8';c.fillRect(80,393,352,24);c.fillStyle='#ffdd80';c.font='bold 13px monospace';c.textAlign='center';c.fillText(`BOTH SIDES! ${Math.ceil(this.rushLeft)}s`,256,410);}
+  return y;
  }
 }

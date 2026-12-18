@@ -1,9 +1,11 @@
+import {drawPretzel,drawSnack} from './pretzel-art.js';
 import {enemyKey,hitLane} from './directional-hits.js';
 
 export const HEART_GOAL=100;
 export const TURTLE_WEAPONS={
  stomp:{name:'Stomp Laser',icon:'💥',melee:'STOMP',hint:'Stomp to send swirling pink lasers both ways!',reload:.68},
  porcupine:{name:'Porcupine Gun',icon:'🦔',melee:'FIRE',hint:'Hold fire to shoot porcupines. They aim for enemies!',reload:.34},
+ pretzel:{name:'Pretzel Ride',icon:'🥨',melee:'TOSS',hint:'Hold yellow to toss pretzels. Jump the red lane or use your shield!',reload:.44},
  pinkHeart:{name:'Pink Heart',icon:'💗',melee:'HEART',hint:`Hold yellow to shoot homing hearts. Defeat all ${HEART_GOAL} together!`,reload:.32},
 };
 const actor=(e,role)=>role==='jj'?e.world.jj:e.michelle;
@@ -17,6 +19,7 @@ const distance=(p,t)=>Math.hypot(t.x-p.x,t.y-p.y,(t.z||0)-p.z);
 const impact=.17;
 function aim(e,p,id,key){
  const targets=e.enemies.filter(visible);
+ if(id==='pretzel'&&targets.includes(e.pretzel.boss))return e.pretzel.boss;
  const locked=targets.find(t=>enemyKey(t)===key);
  if(locked)return locked;
  // Favor outstanding challenge enemies so a nearby boss can't absorb
@@ -36,11 +39,11 @@ export class TurtleWeapons{
   const pose={role,id,level:e.world.level,age:0,face:p.face};
   this.poses[role]=pose;
   e.meleeCooldowns[role]=TURTLE_WEAPONS[id].reload;
-  if(id==='porcupine'||id==='pinkHeart'){
+  if(id!=='stomp'){
    const t=aim(e,p,id);
    if(t)pose.face=Math.sign(t.x-p.x)||p.face;
    // Start at the muzzle, or closer for enemies already inside the barrel.
-   const reach=id==='pinkHeart'?16:27;
+   const reach=id==='porcupine'?27:16;
    const x=p.x+pose.face*(t?Math.min(reach,Math.abs(t.x-p.x)):reach);
    this.shots.push({...pose,x,origin:x,y:p.y,z:p.z||0,target:t&&enemyKey(t)});
   }
@@ -117,7 +120,11 @@ export class TurtleWeapons{
   for(const s of this.shots){
    c.save();c.translate(s.x,s.y+(s.z||0)-(s.id==='stomp'?12:21));c.scale(s.face,1);
    if(s.id==='stomp')drawLaser(c,s);
-   else if(s.id==='pinkHeart'){
+   else if(s.id==='pretzel'){
+    c.translate(0,-19+12*Math.min(1,s.age*3));
+    c.fillStyle='#ffda72';c.fillRect(-19,-2,6,3);c.fillRect(-25,2,3,2);
+    drawSnack(c,s.age);
+   }else if(s.id==='pinkHeart'){
     if(s.burst){
      const t=s.age/.18;c.globalAlpha=1-t;
      c.strokeStyle='#ff79ce';c.lineWidth=2;c.beginPath();c.arc(0,0,10+t*15,0,Math.PI*2);c.stroke();
@@ -142,6 +149,8 @@ export function drawWeaponIcon(c,id){
  if(id==='stomp'){
   c.translate(36,22);c.scale(.58,.76);
   drawLaser(c,{x:52,origin:0,face:1,age:0});
+ }else if(id==='pretzel'){
+  c.translate(22,23);c.scale(.43,.43);drawPretzel(c);
  }else if(id==='pinkHeart'){
   c.translate(22,24);c.scale(1.15,1.15);drawHeart(c,0);
  }else{

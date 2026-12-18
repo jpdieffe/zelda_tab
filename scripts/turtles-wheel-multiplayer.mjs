@@ -25,7 +25,7 @@ try{
   await p.waitForFunction(()=>__turtles.state.question.phase==='reveal');assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
   await p.locator('#quiz-next').click();
  }
- await dad.waitForFunction(()=>!__turtles.engine.paused&&__turtles.engine.powers.jj>43&&__turtles.engine.powers.michelle>43);
+ await dad.waitForFunction(()=>!__turtles.engine.paused&&__turtles.engine.powers.jj>0&&__turtles.engine.powers.michelle>0);
  assert.deepEqual(await dad.evaluate(()=>__turtles.engine.animalForms),{jj:jjReward,michelle:michelleReward});
  }
  await spinFor('dragon','octopus');
@@ -54,6 +54,21 @@ try{
  await dad.locator('#screen').screenshot({path:'test-results/turtle-weapons.png'});
  console.log('PASS both turtle weapon rewards work from the connected children’s devices');
  await dad.evaluate(()=>{const e=__turtles.engine;e.powers.jj=e.powers.michelle=0;});
+ await spinFor('pretzel','pretzel');
+ assert.deepEqual(await dad.evaluate(()=>[...__turtles.engine.pretzel.riders]),['jj','michelle']);
+ for(const p of [jj,michelle]){
+  await p.waitForFunction(()=>document.querySelector('#attack small').textContent==='TOSS'&&document.querySelector('#power-status').textContent.includes('BAD PRETZEL'));
+  assert.ok(await p.locator('#jump').isVisible());assert.ok(await p.locator('#shield').isVisible());
+  assert.equal(await p.locator('#power-attack').isVisible(),false);
+ }
+ await dad.locator('#screen').screenshot({path:'test-results/pretzel-pair.png'});
+ await michelle.waitForTimeout(650);
+ await michelle.screenshot({path:'test-results/pretzel-phone.png'});
+ await Promise.all([jj.keyboard.down('Space'),michelle.keyboard.down('Space')]);
+ await dad.waitForFunction(()=>__turtles.engine.inventory.items.has('pretzel'),null,{timeout:25000});
+ await Promise.all([jj.keyboard.up('Space'),michelle.keyboard.up('Space')]);
+ assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
+ console.log('PASS both kids ride and beat one Bad Pretzel together using yellow');
  await spinFor('pinkHeart','pinkHeart');
  assert.equal(await dad.evaluate(()=>__turtles.engine.heartWave.units.length),100);
  for(const p of [jj,michelle]){

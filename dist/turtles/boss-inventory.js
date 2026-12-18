@@ -1,9 +1,18 @@
 import {BOSSES} from './boss-info.js';
 import {getSave,storeBoss} from './native-storage.js';
 import {NativeBossDriver} from './native-boss-driver.js';
+// The wheel boss uses local art and needs no native encounter snapshot.
+const names={...BOSSES,pretzel:'Bad Pretzel'};
 export class BossInventory{
  constructor(){this.items=new Map();this.encounters=new Map();this.pending=new Set();this.seen=new Map();this.driver=null;}
- async load(){for(const type of Object.keys(BOSSES)){const item=await getSave('boss:'+type);if(item?.state instanceof Uint8Array&&item.type===Number(type))this.items.set(Number(type),item);}}
+ async load(){
+  if((await getSave('boss:pretzel'))?.type==='pretzel')this.items.set('pretzel',{type:'pretzel'});
+  for(const type of Object.keys(BOSSES)){const item=await getSave('boss:'+type);if(item?.state instanceof Uint8Array&&item.type===Number(type))this.items.set(Number(type),item);}}
+ collectPretzel(e){
+  if(this.items.has('pretzel'))return;
+  const item={type:'pretzel'};this.items.set(item.type,item);
+  if(typeof indexedDB!=='undefined')storeBoss(item).catch(()=>e.say('Bad Pretzel unlocked for this game. Could not save the unlock.',5));
+ }
  observe(e){
   for(const b of e.bosses.records.values()){
    const id=e.world.level+':'+b.slot+':'+b.type;
@@ -26,9 +35,10 @@ export class BossInventory{
   next?.start(e);
   this.driver?.stop();this.driver=next;
   e.release();e.cooldowns.dad=0;e.shields.dad=0;
-  e.say(next?BOSSES[type]+' ready! Aim left or right and tap yellow to fire.':'Dad is Raphael again.',4);
+  e.say(next?names[type]+' ready! Aim left or right and tap yellow to fire.':'Dad is Raphael again.',4);
   return true;
  }
  stop(){this.driver?.stop();this.driver=null;this.encounters.clear();this.seen.clear();}
- snapshot(){return {specialCooldown:this.driver?.stormWait||0,attack:this.driver?.label,items:[...this.items.keys()].map(type=>({type,name:BOSSES[type]})),selected:this.driver?.item.type??null};}
+ get selectedName(){return names[this.driver?.item.type];}
+ snapshot(){return {specialCooldown:this.driver?.stormWait||0,attack:this.driver?.label,items:[...this.items.keys()].map(type=>({type,name:names[type]})),selected:this.driver?.item.type??null};}
 }
