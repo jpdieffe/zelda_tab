@@ -6,6 +6,7 @@ import {BOSSES} from '../dist/turtles/boss-info.js';
 import {PRETZEL_HP} from '../dist/turtles/pretzel-battle.js';
 import {NativeEngine} from '../dist/turtles/native-engine.js';
 import {ANIMALS} from '../dist/turtles/animals.js';
+import {playPowerSound} from '../dist/turtles/power-audio.js';
 import {SPECIALS,forwardTarget,SPECIAL_RECHARGE} from '../dist/turtles/animal-combat.js';
 import {RampageQuestions,WHEEL_REWARDS,REWARD_ICONS} from '../dist/turtles/rampage-questions.js';
 import {spawnNativeSoldier,syncNativeSoldier} from '../dist/turtles/native-reinforcements.js';
@@ -22,8 +23,67 @@ test('wheel contains every form, turtle weapons and Pretzel Ride, a red heart an
 test('both kids spin after both questions, and powers start together after the last reveal',()=>{const {e}=setup();e.startQuestions();answers(e.questions);spin(e,'dragon');assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.questions.snapshot().role,'michelle');spin(e,'octopus');assert.deepEqual(e.powers,{jj:45,michelle:45});assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'octopus'});assert.equal(e.paused,false);});
 test('heart heals the team and skull streams enemies for thirty seconds; cancelling grants nothing',()=>{const {e,r}=setup();put(r,0x44a,8);put(r,0x4ba,12);put(r,0x1aa0,17);e.michelle.hp=4;e.world=readWorld(r);e.startQuestions();answers(e.questions);spin(e,'heal');assert.equal(word(r,0x44a),8);spin(e,'ambush');assert.equal(word(r,0x44a),48);assert.equal(word(r,0x4ba),80);assert.equal(e.michelle.hp,64);assert.equal(word(r,0x1aa0),17);assert.equal(e.ambush.units.length,50);assert.equal(e.ambush.units.at(-1).delay,30);e.startQuestions();answers(e.questions);e.questionAction('jj','next',e.questions.token());e.cancelQuestions();assert.equal(e.ambush.units.length,50);});
 test('yellow hits immediately and accepts repeated presses for every animal and child',()=>{for(const role of ['jj','michelle'])for(const id of Object.keys(SPECIALS)){const {e,r}=setup();e.powers[role]=45;e.animalForms[role]=id;put(r,0x478,220);put(r,0x47c,180);Object.assign(e.michelle,{x:220,y:180,face:1});const t=enemy(r,0x8d0,80),far=enemy(r,0x940,12,145);e.world=readWorld(r);assert.equal(e.action(role,'attack'),true);const p=role==='jj'?e.world.jj:e.michelle;assert.ok(p.x<150,id+' zipped immediately');assert.equal(p.face,-1);assert.equal(e.animalPose(role).kind,'melee');assert.equal(word(r,t.slot+0x46),1,id+' hits without advancing time');assert.equal(e.meleeCooldowns[role],0);put(r,t.slot+0x46,0);assert.equal(e.action(role,'attack'),true,'recovery never blocks the next press');assert.equal(word(r,t.slot+0x46),1);assert.equal(word(r,far.slot+0x46),0,'distant enemies untouched');assert.equal(e.animalCombat.projectiles.length,0);}});
+test('five fast taps buffer a complete yellow combo on every form, then movement and first move return',()=>{
+ for(const [id,animal]of Object.entries(ANIMALS)){
+  if(animal.native)continue;
+  for(const role of ['jj','michelle']){
+   const {e}=setup();e.equipPower(role,id);
+   for(let i=0;i<5;i++)assert.ok(e.action(role,'attack'));
+   const steps=[];
+   for(let frame=0;frame<75;frame++){
+    const move=e.animalPose(role).combo;
+    if(move&&steps.at(-1)!==move)steps.push(move);
+    e.step(.02);
+   }
+   assert.deepEqual(steps,[1,2,3,4,5],id);
+   assert.equal(e.animalPose(role).kind,'idle');assert.equal(e.animalCombat.locked(role),false);
+   advance(e,.5);assert.ok(e.action(role,'attack'));assert.equal(e.animalPose(role).combo,1);
+  }
+ }
+});
+test('held yellow uses animation timing, keeps both combos independent and resets on a stage change',()=>{
+ const {e,r}=setup();
+ e.equipPower('jj','raptor');e.equipPower('michelle','bear');
+ for(let i=0;i<35;i++){
+  e.input('jj',{x:0,y:0,attack:true});e.step(.01);
+ }
+ assert.equal(e.animalPose('jj').combo,2);assert.equal(e.animalPose('michelle').kind,'idle');
+ assert.ok(e.animalPose('jj').elapsed>.05);
+ e.action('michelle','attack');e.action('michelle','attack');e.action('michelle','attack');
+ assert.equal(e.animalPose('michelle').combo,1);
+ e.pause(true);advance(e,1);assert.equal(e.animalPose('michelle').combo,1);
+ e.pause(false);advance(e,.23);assert.equal(e.animalPose('michelle').combo,2);
+ put(r,0x82,1);e.step(.02);
+ assert.equal(e.animalPose('michelle').kind,'idle');assert.equal(e.animalCombat.melees.michelle,undefined);
+ e.action('michelle','attack');e.connect('michelle',false);assert.equal(e.animalCombat.melees.michelle,undefined);
+});
+test('one damage event per queued move and a stronger fifth strike',()=>{
+ const {e}=setup();e.equipPower('michelle','kangaroo');
+ e.pretzel.start(e.world,['jj']);const before=e.pretzel.boss.hp;
+ for(let i=0;i<5;i++)e.action('michelle','attack');
+ advance(e,1.3);
+ assert.equal(before-e.pretzel.boss.hp,18*4+24);
+});
+test('blue spells use different active areas and travel speeds, with a four-pulse audible roar',()=>{
+ assert.equal(SPECIALS.bear.mode,'sticky');assert.equal(SPECIALS.dragon.mode,'fan');
+ assert.equal(SPECIALS.raptor.mode,'pulse');assert.equal(SPECIALS.raptor.shape,'sonic');
+ assert.ok(new Set(Object.values(SPECIALS).map(s=>s.speed)).size>10);
+ const times=[],parameter={setValueAtTime(){},exponentialRampToValueAtTime(){},linearRampToValueAtTime(){}};
+ const audioCtx={currentTime:1,createOscillator:()=>({frequency:parameter,connect(){},start(t){times.push(t);},stop(){}}),createGain:()=>({gain:parameter,connect(){}})};
+ assert.ok(playPowerSound({audioCtx,gain:{}},'sonic'));assert.equal(times.length,12);
+ assert.equal(playPowerSound(undefined,'sonic'),false);
+ for(const [id,expected]of [['bear',true],['dragon',true],['wolf',false]]){
+  const {e,r}=setup();Object.assign(e.michelle,{x:20,y:180,face:1});
+  e.equipPower('michelle',id);e.action('michelle','power');advance(e,.78);
+  const t=enemy(r,0x8d0,80);advance(e,.1);
+  assert.equal(word(r,t.slot+0x46)>0,expected,id);
+  // Once the animal lifts its head the tail travels away with the blast.
+  advance(e,.24);const late=enemy(r,0x940,80);advance(e,.1);
+  assert.equal(word(r,late.slot+0x46),0,id+' leaves no invisible damage behind');
+ }
+});
 test('standing near an enemy does not auto-kill or heal; only attack contact does damage',()=>{const {e,r}=setup();e.powers.michelle=45;e.animalForms.michelle='unicorn';Object.assign(e.michelle,{x:100,y:180,hp:20});const t=enemy(r,0x8d0,120);e.world=readWorld(r);advance(e,.5);assert.equal(word(r,t.slot+0x46),0);assert.equal(e.michelle.hp,20);e.action('michelle','attack');advance(e,.8);assert.equal(word(r,t.slot+0x46),1);assert.equal(e.michelle.hp,20);});
-test('every animal has a distinct beam and a seven-second special recharge',()=>{assert.equal(SPECIAL_RECHARGE,7);assert.equal(new Set(Object.values(SPECIALS).map(s=>s.shape)).size,18);for(const [id,spec]of Object.entries(SPECIALS)){const {e,r}=setup();e.powers.michelle=45;e.animalForms.michelle=id;Object.assign(e.michelle,{x:30,y:180,face:1});const ahead=enemy(r,0x8d0,185),behind=enemy(r,0x940,10);e.world=readWorld(r);assert.equal(e.action('michelle','power'),true);assert.equal(e.powerCooldowns.michelle,7);advance(e,.4);assert.equal(word(r,ahead.slot+0x46),0);assert.equal(e.animalCombat.projectiles.length,0);advance(e,1.7);assert.equal(word(r,ahead.slot+0x46),1,id+' beam hits ahead');assert.equal(word(r,behind.slot+0x46),0,id+' cannot hit behind');assert.equal(word(r,ahead.slot+0x4a),64,'native engine owns HP');assert.equal(e.action('michelle','power'),false);const wait=e.powerCooldowns.michelle;e.pause(true);advance(e,2);assert.equal(e.powerCooldowns.michelle,wait);e.pause(false);advance(e,5);assert.equal(e.powerCooldowns.michelle,0);assert.equal(e.action('michelle','power'),true);assert.equal(ANIMALS[id].cooldown,7);}});
+test('every animal has a distinct special and a seven-second special recharge',()=>{assert.equal(SPECIAL_RECHARGE,7);assert.equal(new Set(Object.values(SPECIALS).map(s=>s.shape)).size,28);assert.equal(new Set(Object.values(SPECIALS).map(s=>s.draw)).size,28);for(const [id,spec]of Object.entries(SPECIALS)){const {e,r}=setup();e.powers.michelle=45;e.animalForms.michelle=id;Object.assign(e.michelle,{x:30,y:180,face:1});const ahead=enemy(r,0x8d0,185),behind=enemy(r,0x940,10);e.world=readWorld(r);assert.equal(e.action('michelle','power'),true);assert.equal(e.powerCooldowns.michelle,7);advance(e,.4);assert.equal(word(r,ahead.slot+0x46),0);assert.equal(e.animalCombat.projectiles.length,0);advance(e,1.7);assert.equal(word(r,ahead.slot+0x46),1,id+' beam hits ahead');assert.equal(word(r,behind.slot+0x46),0,id+' cannot hit behind');assert.equal(word(r,ahead.slot+0x4a),64,'native engine owns HP');assert.equal(e.action('michelle','power'),false);const wait=e.powerCooldowns.michelle;e.pause(true);advance(e,2);assert.equal(e.powerCooldowns.michelle,wait);e.pause(false);advance(e,5);assert.equal(e.powerCooldowns.michelle,0);assert.equal(e.action('michelle','power'),true);assert.equal(ANIMALS[id].cooldown,7);}});
 test('directional targeting never reverses or locks behind the launch origin',()=>{const enemies=[{hp:8,x:20,y:180},{hp:8,x:100,y:180},{hp:8,x:200,y:180}];assert.equal(forwardTarget(enemies,{x:120,y:180},1,120).x,200);assert.equal(forwardTarget(enemies,{x:80,y:180},-1,120).x,20);assert.equal(forwardTarget(enemies,{x:220,y:180},1,120),undefined);});
 test('stage changes, restore, disconnect and expired powers cancel unfinished casts',async()=>{for(const action of ['stage','restore','disconnect','expire']){const {e,r}=setup();e.powers.jj=45;e.animalForms.jj='cobra';enemy(r,0x8d0,230);e.world=readWorld(r);e.action('jj','power');assert.ok(e.animalCombat.casts.jj);if(action==='stage')put(r,0x82,1);if(action==='restore')await e.restoreFamily();if(action==='disconnect')e.connect('jj',false);if(action==='expire')e.powers.jj=.01;e.step(.02);assert.equal(e.animalCombat.casts.jj,undefined);assert.equal(word(r,0x916),0);}});
 test('every blue blast pierces a wide lane in either direction without hitting behind or bending',()=>{for(const role of ['jj','michelle'])for(const id of Object.keys(SPECIALS))for(const face of [-1,1]){const {e,r}=setup(),x=face>0?40:216;e.powers[role]=45;e.animalForms[role]=id;put(r,0x478,x);put(r,0x47c,170);put(r,0x474,face<0?0x2020:0);Object.assign(e.michelle,{x,y:170,face});const near=enemy(r,0x8d0,x+face*45,145),far=enemy(r,0x940,x+face*125,200),behind=enemy(r,0x9b0,x-face*20,170),outside=enemy(r,0xa20,x+face*80,100);e.world=readWorld(r);assert.equal(e.action(role,'power'),true);advance(e,.5);assert.equal(e.animalCombat.projectiles.length,1);const blast=e.animalCombat.projectiles[0];assert.ok(blast.size>=34);assert.equal(blast.pierce,true);advance(e,.9);assert.equal(blast.y,170,'fixed lane');assert.equal(blast.face,face);assert.equal(word(r,near.slot+0x46),1,id+' hits wide near target');assert.equal(word(r,far.slot+0x46),1,id+' pierces to far target');assert.equal(word(r,behind.slot+0x46),0);assert.equal(word(r,outside.slot+0x46),0);}});

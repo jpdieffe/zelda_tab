@@ -9,7 +9,18 @@ export function playPowerSound(mixer,kind){
   osc.connect(gain);gain.connect(mixer.gain);osc.start(start);osc.stop(start+duration+.02);
   osc.onended=()=>{osc.disconnect();gain.disconnect();};
  };
- if(kind==='swarm'){
+ if(kind==='sonic'){
+  // Four pitch sweeps follow the four visible pressure fronts.
+  for(let i=0;i<4;i++){
+   tone(i*.19,620-i*57,105,.29,'sawtooth',.044);
+   tone(i*.19,245-i*23,49,.38,'triangle',.12);
+   tone(i*.19+.035,860,330,.20,'sine',.055);
+  }
+ }else if(kind==='honey'){
+  for(let i=0;i<8;i++)tone(.103*i,124+i%3*28,380+i%4*72,.13,'sine',.085);
+ }else if(kind==='flame'){
+  for(let i=0;i<7;i++)tone(i*.11,94+i%3*21,34,.34,'sawtooth',.042);
+ }else if(kind==='swarm'){
   for(let i=0;i<12;i++)tone(i*.08,220*2**((i%7)/7),660*2**((i%5)/5),.28,'triangle',.055);
  }else if(kind==='rainbow'){
   tone(0,180,1800,.95,'sine',.13);

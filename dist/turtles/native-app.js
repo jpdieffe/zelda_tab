@@ -15,7 +15,7 @@ const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Le
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
 const releaseId=document.documentElement.dataset.release;
-for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Pretzel Ride · '+(releaseId?.slice(-6)||'preview');
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Wild combos · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 for(const event of ['selectstart','contextmenu'])document.addEventListener(event,e=>{if(e.target.closest?.('button,.controls'))e.preventDefault();});
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
@@ -206,13 +206,13 @@ function ui(){
  powerButton.querySelector('small').textContent=specialWait?`CHARGING ${Math.ceil(specialWait)}s`:animal.special;powerButton.dataset.effect='blue';
  powerButton.style.setProperty('--charge',`${100*(1-specialWait/7)}%`);
  powerButton.setAttribute('aria-label',specialWait?`${animal.special} recharging: ${Math.ceil(specialWait)} seconds`:`${animal.special} ready`);
- powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉',swarm:'✦',dash:'↯'})[animal.effect]||'⚔';
+ powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉',swarm:'✦',dash:'↯',sound:'🔊',honey:'🍯',sparks:'🎆',whirlpool:'🌀',sand:'🌪',punch:'🥊',snow:'❄',tide:'🌊',aurora:'🌌',quake:'⛰',lava:'🌋',acid:'☔'})[animal.effect]||'⚔';
  const altWait=power&&!weapon?s?.meleeCooldowns?.[session.role]||0:0;
  $('attack').disabled||=altWait>0;
  $('attack').querySelector('small').textContent=power?(weapon||animal).melee+(altWait>0?' '+Math.ceil(altWait)+'s':''):'ATTACK';
  $('attack').querySelector('span').textContent=weapon?weapon.icon:power&&animal.altEffect?(animal.altEffect==='crunch'?'🦷':'🌈'):'⚔';
  $('power-status').textContent=power&&id==='pretzel'?`BAD PRETZEL · ${s.pretzelHP} HP`:power&&id==='pinkHeart'?`PINK HEART · ${HEART_GOAL-s.heartRemaining}/${HEART_GOAL}`:power?`${(weapon||animal).name.toUpperCase()} · ${Math.ceil(power)}s`:host?'ORIGINAL TURTLES IN TIME':'INFINITE LIVES';
- $('hint').textContent=weapon?weapon.hint:power?(animal.native?'Same turtle moves. Twice the size, twice the damage!':'Yellow strikes. Turn and tap blue to fire a giant beam!'):s?.question?`Question time on ${s.children?.jj?'JJ’s':'Michelle’s'} device.`:host?'Move right to bring the team. Questions unlock the reward wheel.':'Dad can bring you along. Questions unlock team rewards.';
+ $('hint').textContent=weapon?weapon.hint:power?(animal.native?'Same turtle moves. Twice the size, twice the damage!':'Tap or hold yellow for five hits. Face your target and tap blue!'):s?.question?`Question time on ${s.children?.jj?'JJ’s':'Michelle’s'} device.`:host?'Move right to bring the team. Questions unlock the reward wheel.':'Dad can bring you along. Questions unlock team rewards.';
  if(boss){
   const wait=s.inventory.specialCooldown;
   powerButton.setAttribute('aria-label',wait>0?'Missile storm recharging':'Missile storm ready');

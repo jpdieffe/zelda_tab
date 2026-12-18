@@ -37,6 +37,32 @@ try{
  const started=Date.now();await michelle.waitForFunction(()=>!document.getElementById('power-attack').disabled,null,{timeout:9000});assert.ok(Date.now()-started>5000);
  console.log('PASS both real peers answer, spin individually, receive matching forms, and see blue recharge');
  await dad.evaluate(()=>{const e=__turtles.engine;e.powers.jj=e.powers.michelle=0;});
+ await spinFor('redpanda','raptor');
+ for(const [p,label]of [[jj,'FIREWORKS'],[michelle,'SONIC ROAR']]){
+  await p.waitForFunction(label=>document.querySelector('#power-attack small').textContent===label,label);
+ }
+ await dad.evaluate(()=>{
+  const e=__turtles.engine;window.chainSteps={jj:[],michelle:[]};
+  const step=e.step.bind(e);e.step=dt=>{
+   step(dt);
+   for(const role of ['jj','michelle']){
+    const list=window.chainSteps[role],combo=e.animalAttacks[role]?.combo;
+    if(combo&&list.at(-1)!==combo)list.push(combo);
+   }
+  };
+ });
+ await jj.keyboard.down('Space');
+ for(let i=0;i<5;i++)await michelle.locator('#attack').tap();
+ await dad.waitForFunction(()=>window.chainSteps.jj.includes(5)&&window.chainSteps.michelle.includes(5),null,{timeout:6000});
+ await jj.keyboard.up('Space');
+ for(const list of Object.values(await dad.evaluate(()=>window.chainSteps)))assert.deepEqual(list.slice(0,5),[1,2,3,4,5]);
+ await dad.waitForFunction(()=>{const a=__turtles.engine.animalAttacks;return !a.jj&&!a.michelle;});
+ await Promise.all([jj.locator('#power-attack').tap(),michelle.locator('#power-attack').tap()]);
+ await dad.waitForFunction(()=>__turtles.engine.animalCombat.projectiles.some(p=>p.shape==='sonic'&&p.age>.2));
+ await dad.locator('#screen').screenshot({path:'test-results/turtles-sonic-fireworks.png'});
+ await michelle.screenshot({path:'test-results/turtles-sonic-phone.png'});
+ console.log('PASS rapid yellow taps and held yellow complete five moves on separate peers, followed by blue specials');
+ await dad.evaluate(()=>{const e=__turtles.engine;e.powers.jj=e.powers.michelle=0;});
  await spinFor('stomp','porcupine');
  for(const [p,label]of [[jj,'STOMP'],[michelle,'FIRE']]){
   await p.waitForFunction(label=>document.querySelector('#attack small').textContent===label,label);

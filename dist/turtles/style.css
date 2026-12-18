@@ -54,11 +54,19 @@ button,button *,.controls{-webkit-user-select:none;user-select:none;-webkit-touc
 .reward-wheel[hidden]{display:none}
 .reward-wheel:after{content:"▼";position:absolute;top:-20px;left:calc(50% - 14px);color:#fff4b0;font-size:28px;text-shadow:0 2px 4px #000;z-index:2}
 .reward-disc{position:absolute;inset:0;border-radius:50%}
-.reward-disc span{position:absolute;left:calc(50% - 12px);top:calc(50% - 12px);width:24px;height:24px;font-size:22px;transform:rotate(var(--angle)) translateY(-105px) rotate(calc(-1 * var(--angle)))}
-@media(max-height:450px){.reward-wheel{width:160px;margin:8px auto}.reward-disc span{font-size:16px;transform:rotate(var(--angle)) translateY(-62px) rotate(calc(-1 * var(--angle)))}}
+.reward-disc span{position:absolute;left:50%;top:50%;display:grid;place-items:center;width:26px;height:26px;font-size:19px;transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-110px) rotate(calc(-1 * var(--angle)))}
+.reward-disc span:nth-child(even){transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-80px) rotate(calc(-1 * var(--angle)))}
+.reward-prize{position:absolute;inset:28%;display:grid;place-items:center;border-radius:50%;background:#17223cea;border:3px solid #ffe098;font-size:clamp(22px,7vh,45px);pointer-events:none}
+.reward-prize[hidden]{display:none}
+.reward-prize canvas{width:92%;height:auto;max-height:none;aspect-ratio:1}
+@media(max-height:450px){
+ .reward-wheel{width:160px;margin:8px auto}
+ .reward-disc span{font-size:11px;transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-64px) rotate(calc(-1 * var(--angle)))}
+ .reward-disc span:nth-child(even){transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-46px) rotate(calc(-1 * var(--angle)))}
+}
 #power-attack[data-effect=blue]{background:linear-gradient(to top,#167be5 0 var(--charge,100%),#162b46 var(--charge,100%) 100%);border-color:#88d7ff;color:#fff;transition:background .1s;opacity:1;box-shadow:inset 0 0 0 2px #ffffff20}
 #power-attack[data-effect=blue]:disabled{border-color:#54728c;color:#d9e9ff}
-.reward-disc span canvas{width:30px;height:30px;max-width:none;max-height:none;aspect-ratio:1}
-@media(max-height:450px){.reward-disc span canvas{width:20px;height:20px}}
+.reward-disc span canvas{width:26px;height:26px;max-width:none;max-height:none;aspect-ratio:1}
+@media(max-height:450px){.reward-disc span canvas{width:16px;height:16px}}
 #boss-inventory-dialog{max-width:min(500px,90vw);border:2px solid #95bc7b;border-radius:18px;background:#152c35}
 #boss-options{display:flex;flex-wrap:wrap;gap:8px}
