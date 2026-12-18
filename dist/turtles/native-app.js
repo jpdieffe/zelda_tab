@@ -15,7 +15,7 @@ const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Le
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
 const releaseId=document.documentElement.dataset.release;
-for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Wild combos · '+(releaseId?.slice(-6)||'preview');
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Spin again · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 for(const event of ['selectstart','contextmenu'])document.addEventListener(event,e=>{if(e.target.closest?.('button,.controls'))e.preventDefault();});
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
@@ -37,7 +37,7 @@ function connect(code){
    if(session.role==='dad'){
     if(data.type==='input'&&!resetting&&!updating)session.engine?.input(role,data);
     if(data.type==='action'&&!resetting&&!updating&&['attack','jump','power','shield'].includes(data.action))session.engine?.action(role,data.action);
-    if(data.type==='question'&&!resetting&&!updating&&['answer','next'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
+    if(data.type==='question'&&!resetting&&!updating&&['answer','next','respin'].includes(data.action)){session.engine?.questionAction(role,data.action,data.token,data.index);broadcast();}
     if(data.type==='audio'&&role==='jj')phoneAudio(!data.enabled);
    }else if(data.type==='state'){session.state=data.state;session.lastState=performance.now();}
   }});
@@ -78,7 +78,7 @@ $('shield').title=`Hide in your shell for ${SHIELD_SECONDS} seconds. Recharges $
 const powerButton=document.createElement('button');powerButton.id='power-attack';powerButton.hidden=true;powerButton.innerHTML='<span>◎</span><small>LOCK-ON</small>';$('attack').after(powerButton);
 powerButton.onclick=()=>{action('power');if(session.role==='dad')$('screen').focus({preventScroll:true});};
 function questionAction(type,token,index){release();if(session.role==='dad'){session.engine?.questionAction('dad',type,token,index);broadcast();}else if(session.connected)session.connection.send({type:'question',action:type,token,index});}
-const quiz=new RewardQuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token));
+const quiz=new RewardQuestionView((token,index)=>questionAction('answer',token,index),token=>questionAction('next',token),token=>questionAction('respin',token));
 function enableQuestionVoice(){
  if(quiz.question){quiz.speak();return;}
  speakQuestion(`${session.role==='michelle'?'Michelle':'JJ'}, I will read the questions on this tablet.`,()=>status('Tap Hear again when a question appears to turn on its voice.'));

@@ -9,7 +9,7 @@ try{
  const url='http://127.0.0.1:4224/turtles/?test=1';await dad.goto(url+'&role=dad');await dad.waitForFunction(()=>window.__turtles?.engine?.ready&&__turtles.connection.peer.open,null,{timeout:100000});
  const code=(await dad.locator('#room').textContent()).replace('CODE ','');
  for(const [p,role]of [[jj,'jj'],[michelle,'michelle']]){await p.goto(url);await p.waitForFunction(()=>window.__turtles);await p.locator('[data-role='+role+']').click();await p.locator('#code').fill(code);await p.locator('#join-form button').click();await p.waitForFunction(()=>document.getElementById('remote-video').videoWidth>0,null,{timeout:30000});}
- async function spinFor(jjReward,michelleReward){
+ async function spinFor(jjReward,michelleReward,declined={}){
  await dad.locator('#questions').click();await jj.locator('#quiz-next').click();
  for(const [p,role]of [[jj,'jj'],[michelle,'michelle']]){
   await p.waitForFunction(role=>__turtles.state.question?.phase==='question'&&__turtles.state.question.role===role,role);
@@ -17,18 +17,37 @@ try{
   assert.ok(!(await p.locator('#quiz-feedback').textContent()).includes('won'));await p.locator('#quiz-next').click();
  }
  for(const [p,role,reward]of [[jj,'jj',jjReward],[michelle,'michelle',michelleReward]]){
-  const index=WHEEL_REWARDS.indexOf(reward);
   await p.waitForFunction(role=>__turtles.state.question?.phase==='wheel'&&__turtles.state.question.role===role,role);
-  await dad.evaluate(chance=>{__turtles.engine.questions.random=()=>chance;},(index+.5)/WHEEL_REWARDS.length);
   await p.locator('.reward-wheel').waitFor({state:'visible'});if(role==='michelle')await p.screenshot({path:'test-results/turtles-wheel-phone.png'});
-  await p.locator('#quiz-next').click();await p.waitForFunction(()=>__turtles.state.question.phase==='spinning');assert.equal(await p.locator('#quiz-next').isDisabled(),true);
-  await p.waitForFunction(()=>__turtles.state.question.phase==='reveal');assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
+  assert.equal(await p.locator('#quiz-respin').isVisible(),false);
+  let previous=null,angle=0;
+  for(const prize of [...(declined[role]||[]),reward]){
+   const bag=WHEEL_REWARDS.filter(id=>id!==previous);
+   await dad.evaluate(chance=>{__turtles.engine.questions.random=()=>chance;},(bag.indexOf(prize)+.5)/bag.length);
+   await p.locator(previous?'#quiz-respin':'#quiz-next').tap();
+   await p.waitForFunction(()=>__turtles.state.question.phase==='spinning'&&document.querySelector('#quiz-next').disabled&&document.querySelector('#quiz-respin').hidden);
+   await p.waitForFunction(()=>__turtles.state.question.phase==='reveal'&&!document.querySelector('#quiz-respin').hidden);
+   assert.equal(await p.evaluate(()=>__turtles.state.question.wheel.index),WHEEL_REWARDS.indexOf(prize));
+   const rotation=await p.locator('.reward-disc').evaluate(d=>parseFloat(d.style.transform.slice(7)));
+   assert.ok(rotation-angle>1400);angle=rotation;
+   assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
+   if(declined[role]){
+    assert.equal(await p.locator('#quiz-next').textContent(),'Keep it!');
+    for(const button of ['#quiz-next','#quiz-respin']){
+     assert.ok(await p.locator(button).evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight&&b.getBoundingClientRect().height>=44));
+    }
+    await p.screenshot({path:'test-results/turtles-respin-'+role+'-'+prize+'.png'});
+   }
+   previous=prize;
+  }
   await p.locator('#quiz-next').click();
  }
  await dad.waitForFunction(()=>!__turtles.engine.paused&&__turtles.engine.powers.jj>0&&__turtles.engine.powers.michelle>0);
  assert.deepEqual(await dad.evaluate(()=>__turtles.engine.animalForms),{jj:jjReward,michelle:michelleReward});
  }
- await spinFor('dragon','octopus');
+ await spinFor('dragon','octopus',{jj:['ambush'],michelle:['pretzel','pinkHeart']});
+ assert.ok(await dad.evaluate(()=>{const e=__turtles.engine;return !e.ambush.units.length&&!e.heartWave.units.length&&!e.pretzel.boss;}));
+ console.log('PASS both children can spin again, and only accepted rewards start');
  await michelle.locator('#power-attack').waitFor({state:'visible'});await michelle.locator('#power-attack').click();
  await dad.waitForFunction(()=>__turtles.engine.powerCooldowns.michelle>6);
  await michelle.waitForFunction(()=>document.getElementById('power-attack').disabled);

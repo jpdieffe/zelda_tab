@@ -266,6 +266,7 @@ export class NativeEngine{
   // Both children can use JJ's shared tablet; Michelle's phone answers her own turn.
   if(!['dad','jj'].includes(role)&&!(role==='michelle'&&this.questions.snapshot().role==='michelle'&&(r.phase!=='ready'||r.questions.length===1)))return false;
   if(type==='answer')return this.questions.answer(token,index);
+  if(type==='respin')return this.questions.respin(token);
   if(type!=='next')return false;
   const earned=this.questions.advance(token);if(!earned)return false;
   if(earned.length){

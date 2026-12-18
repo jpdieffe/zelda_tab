@@ -11,18 +11,36 @@ export class RampageQuestions {
  start(_forms,_reward,players=['jj','michelle']){const roles=['jj','michelle'].filter(role=>players.includes(role));if(this.round||!roles.length)return false;this.round={id:++this.sequence,index:0,revision:0,phase:'ready',questions:roles.map(r=>this.deck.next(r)),earned:[],rewards:{},spinIndex:0};return true;}
  token(){const r=this.round;return r?`${r.id}:${r.index}:${r.revision}`:null;}
  answer(token,index){const r=this.round,q=r?.questions[r.index];if(!r||r.phase!=='question'||token!==this.token()||!Number.isInteger(index)||index<0||index>=q.choices.length)return false;if(q.choices[index]===q.answer){r.earned.push(q.role);r.phase='feedback';}else r.phase='retry';r.revision++;return true;}
+ #spin(exclude){
+  const r=this.round;
+  const choices=exclude?WHEEL_REWARDS.filter(id=>id!==exclude):WHEEL_REWARDS;
+  r.result=choices[Math.min(choices.length-1,Math.floor(this.random()*choices.length))];
+  r.spinLeft=SPIN_SECONDS;r.phase='spinning';r.revision++;
+ }
+ respin(token){
+  const r=this.round;
+  if(r?.phase!=='reveal'||token!==this.token())return false;
+  this.#spin(r.result);
+  return true;
+ }
  advance(token){
-  const r=this.round;if(!r||token!==this.token()||!['ready','retry','feedback','wheel','reveal'].includes(r.phase))return null;r.revision++;
-  if(r.phase==='wheel'){r.result=WHEEL_REWARDS[Math.min(WHEEL_REWARDS.length-1,Math.floor(this.random()*WHEEL_REWARDS.length))];r.spinLeft=SPIN_SECONDS;r.phase='spinning';return [];}
-  if(r.phase==='reveal'){if(++r.spinIndex===r.earned.length){const earned=r.earned.slice();this.round=null;return earned;}r.phase='wheel';return [];}
+  const r=this.round;if(!r||token!==this.token()||!['ready','retry','feedback','wheel','reveal'].includes(r.phase))return null;
+  if(r.phase==='wheel'){this.#spin();return [];}
+  r.revision++;
+  if(r.phase==='reveal'){
+   // Only a kept prize can trigger a transformation, healing or an encounter.
+   r.rewards[r.earned[r.spinIndex]]=r.result;
+   if(++r.spinIndex===r.earned.length){const earned=r.earned.slice();this.round=null;return earned;}
+   r.phase='wheel';return [];
+  }
   if(r.phase==='feedback'&&r.index===r.questions.length-1){r.phase='wheel';return [];}
   if(r.phase==='feedback')r.index++;r.phase='question';return [];
  }
- step(dt){const r=this.round;if(r?.phase!=='spinning')return;if((r.spinLeft-=dt)<=0){r.rewards[r.earned[r.spinIndex]]=r.result;r.phase='reveal';r.revision++;}}
+ step(dt){const r=this.round;if(r?.phase!=='spinning')return;if((r.spinLeft-=dt)<=0){r.phase='reveal';r.revision++;}}
  snapshot(){
   const r=this.round;if(!r)return null;const wheel=['wheel','spinning','reveal'].includes(r.phase),q=r.questions[r.index],role=wheel?r.earned[r.spinIndex]:q.role,name=role==='jj'?'JJ':'Michelle',names=r.questions.map(q=>q.role==='jj'?'JJ':'Michelle'),teamNames=names.join(' and '),solo=names.length===1,ready=r.phase==='ready',last=r.index===r.questions.length-1;
   const feedback=r.phase==='retry'?`Try again, ${name}! You can still earn a spin.`:r.phase==='feedback'?`Correct, ${name}! ${last?'Time to spin the reward wheel!':'One more question before the reward wheel!'}`:r.phase==='reveal'?`${name} won ${rewardName(r.result)}!`:'';
   const prompt=ready?'Answer the questions, then spin for a surprise reward.':wheel?(r.phase==='reveal'?rewardName(r.result):`${name}, spin the reward wheel!`):q.prompt;
-  return {token:this.token(),phase:r.phase,role:ready&&!solo?'both':role,name,teamNames,kind:wheel?'wheel':ready?'ready':q.kind,number:wheel?r.spinIndex+1:ready?0:r.index+1,total:r.questions.length,prompt,choices:wheel||ready?[]:q.choices,speech:ready?`Get ready! ${teamNames}, answer ${solo?'one question':'a question each'}, then spin the reward wheel.`:wheel?(r.phase==='reveal'?feedback:r.phase==='spinning'?'The wheel is spinning!':`${name}, spin the reward wheel!`):r.phase==='retry'?`${feedback} ${q.speech}`:r.phase==='feedback'?feedback:q.speech,feedback,answer:r.phase==='feedback'?q.answer:null,correct:r.phase==='feedback',giant:false,next:ready?(solo?'I am ready!':'We are ready!'):r.phase==='retry'?'Try again':r.phase==='wheel'?'SPIN!':r.phase==='spinning'?'Spinning…':r.phase==='reveal'?(r.spinIndex===r.earned.length-1?'Let’s play!':'Next spin'):last?'Reward wheel':`${names[r.index+1]}'s turn`,wheel:wheel?{index:r.phase==='wheel'?null:WHEEL_REWARDS.indexOf(r.result)}:null};
+  return {token:this.token(),phase:r.phase,role:ready&&!solo?'both':role,name,teamNames,kind:wheel?'wheel':ready?'ready':q.kind,number:wheel?r.spinIndex+1:ready?0:r.index+1,total:r.questions.length,prompt,choices:wheel||ready?[]:q.choices,speech:ready?`Get ready! ${teamNames}, answer ${solo?'one question':'a question each'}, then spin the reward wheel.`:wheel?(r.phase==='reveal'?feedback:r.phase==='spinning'?'The wheel is spinning!':`${name}, spin the reward wheel!`):r.phase==='retry'?`${feedback} ${q.speech}`:r.phase==='feedback'?feedback:q.speech,feedback,answer:r.phase==='feedback'?q.answer:null,correct:r.phase==='feedback',giant:false,next:ready?(solo?'I am ready!':'We are ready!'):r.phase==='retry'?'Try again':r.phase==='wheel'?'SPIN!':r.phase==='spinning'?'Spinning…':r.phase==='reveal'?'Keep it!':last?'Reward wheel':`${names[r.index+1]}'s turn`,wheel:wheel?{index:r.phase==='wheel'?null:WHEEL_REWARDS.indexOf(r.result)}:null};
  }
 }

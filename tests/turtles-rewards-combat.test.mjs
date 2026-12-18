@@ -19,7 +19,47 @@ function advance(e,seconds){for(let i=0;i<Math.ceil(seconds/.02);i++)e.step(.02)
 function answers(q){q.advance(q.token());for(const role of q.round.questions){const current=q.round.questions[q.round.index];q.answer(q.token(),current.choices.indexOf(current.answer));q.advance(q.token());}}
 function spin(e,id){e.questions.random=()=>(WHEEL_REWARDS.indexOf(id)+.5)/WHEEL_REWARDS.length;const role=e.questions.snapshot().role;e.questionAction(role,'next',e.questions.token());e.questions.step(4);e.questionAction(role,'next',e.questions.token());}
 test('no animal or reward is selected or announced before all correct answers',()=>{const q=new RampageQuestions(()=>{throw Error('Randomness used before spin');});q.start({jj:'trex',michelle:'unicorn'},'ambush');for(const phase of ['ready','question','retry','feedback']){q.round.phase=phase;const s=JSON.stringify(q.snapshot());assert.ok(!/T-rex|unicorn|ambush|forms/.test(s));assert.deepEqual(q.round.rewards,{});}q.round.phase='ready';answers(q);assert.equal(q.round.phase,'wheel');assert.equal(q.round.result,undefined);});
-test('wheel contains every form, turtle weapons and Pretzel Ride, a red heart and a skull; every slice can be awarded only after a spin',()=>{assert.deepEqual(WHEEL_REWARDS,[...Object.keys(ANIMALS),'stomp','porcupine','pretzel','pinkHeart','heal','ambush']);assert.equal(REWARD_ICONS.length,WHEEL_REWARDS.length);for(const [index,id]of WHEEL_REWARDS.entries()){const q=new RampageQuestions(()=>(index+.5)/WHEEL_REWARDS.length);q.start(null,null,['michelle']);answers(q);const stale=q.token();q.advance(stale);assert.equal(q.round.phase,'spinning');assert.equal(q.advance(stale),null);assert.equal(q.advance(q.token()),null);assert.deepEqual(q.round.rewards,{});q.step(3.5);assert.equal(q.round.phase,'reveal');assert.equal(q.round.rewards.michelle,id);assert.deepEqual(q.advance(q.token()),['michelle']);assert.equal(q.round,null);}});
+test('wheel contains every form, turtle weapons and Pretzel Ride, a red heart and a skull; every slice can be awarded only after a spin',()=>{assert.deepEqual(WHEEL_REWARDS,[...Object.keys(ANIMALS),'stomp','porcupine','pretzel','pinkHeart','heal','ambush']);assert.equal(REWARD_ICONS.length,WHEEL_REWARDS.length);for(const [index,id]of WHEEL_REWARDS.entries()){const q=new RampageQuestions(()=>(index+.5)/WHEEL_REWARDS.length);q.start(null,null,['michelle']);answers(q);const stale=q.token();q.advance(stale);assert.equal(q.round.phase,'spinning');assert.equal(q.advance(stale),null);assert.equal(q.advance(q.token()),null);assert.deepEqual(q.round.rewards,{});q.step(3.5);assert.equal(q.round.phase,'reveal');const round=q.round;assert.equal(round.result,id);assert.deepEqual(round.rewards,{});assert.deepEqual(q.advance(q.token()),['michelle']);assert.equal(round.rewards.michelle,id);assert.equal(q.round,null);}});
+test('repeat spins skip the last prize and keep the question and turn until accepted',()=>{
+ for(const [i,id]of WHEEL_REWARDS.entries()){
+  const q=new RampageQuestions(()=>(i+.5)/WHEEL_REWARDS.length);
+  q.start(null,null,['michelle']);answers(q);const round=q.round;
+  assert.equal(q.respin(q.token()),false);q.advance(q.token());q.step(4);
+  assert.equal(round.result,id);
+  for(let n=0;n<3;n++){
+   const token=q.token(),previous=round.result;
+   assert.equal(q.respin(token),true);
+   assert.equal(q.respin(token),false);assert.equal(q.respin(q.token()),false);
+   assert.equal(q.advance(token),null);assert.equal(q.advance(q.token()),null);
+   q.step(3);assert.equal(round.phase,'spinning');q.step(.5);
+   assert.equal(round.phase,'reveal');assert.notEqual(round.result,previous);
+   assert.equal(q.respin(token),false);assert.equal(q.advance(token),null);
+   assert.deepEqual(round.rewards,{});assert.equal(q.snapshot().role,'michelle');
+  }
+  assert.deepEqual(q.advance(q.token()),['michelle']);assert.deepEqual(round.rewards,{michelle:round.result});
+ }
+});
+test('discarding wheel events never starts them or changes the first child’s prize',()=>{
+ const {e,r}=setup();put(r,0x44a,7);e.world=readWorld(r);
+ e.startQuestions();const q=e.questions;answers(q);
+ const draw=(role,action,id)=>{
+  const bag=WHEEL_REWARDS.filter(x=>action==='next'||x!==q.round.result);
+  q.random=()=>(bag.indexOf(id)+.5)/bag.length;
+  assert.equal(e.questionAction(role,action,q.token()),true);q.step(4);
+  assert.equal(q.round.result,id);assert.equal(q.snapshot().role,role);
+  assert.equal(e.paused,true);assert.deepEqual(e.powers,{jj:0,michelle:0});
+ };
+ draw('jj','next','ambush');
+ assert.equal(e.questionAction('michelle','respin',q.token()),false);
+ draw('jj','respin','dragon');e.questionAction('jj','next',q.token());
+ draw('michelle','next','pretzel');draw('michelle','respin','pinkHeart');
+ draw('michelle','respin','heal');draw('michelle','respin','raptor');
+ assert.deepEqual(q.round.rewards,{jj:'dragon'});
+ assert.equal(e.questionAction('michelle','next',q.token()),true);
+ assert.equal(e.paused,false);assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'raptor'});
+ assert.equal(e.pretzel.boss,null);assert.equal(e.heartWave.units.length,0);
+ assert.equal(e.ambush.units.length,0);assert.equal(word(r,0x44a),7);
+});
 test('both kids spin after both questions, and powers start together after the last reveal',()=>{const {e}=setup();e.startQuestions();answers(e.questions);spin(e,'dragon');assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.questions.snapshot().role,'michelle');spin(e,'octopus');assert.deepEqual(e.powers,{jj:45,michelle:45});assert.deepEqual(e.animalForms,{jj:'dragon',michelle:'octopus'});assert.equal(e.paused,false);});
 test('heart heals the team and skull streams enemies for thirty seconds; cancelling grants nothing',()=>{const {e,r}=setup();put(r,0x44a,8);put(r,0x4ba,12);put(r,0x1aa0,17);e.michelle.hp=4;e.world=readWorld(r);e.startQuestions();answers(e.questions);spin(e,'heal');assert.equal(word(r,0x44a),8);spin(e,'ambush');assert.equal(word(r,0x44a),48);assert.equal(word(r,0x4ba),80);assert.equal(e.michelle.hp,64);assert.equal(word(r,0x1aa0),17);assert.equal(e.ambush.units.length,50);assert.equal(e.ambush.units.at(-1).delay,30);e.startQuestions();answers(e.questions);e.questionAction('jj','next',e.questions.token());e.cancelQuestions();assert.equal(e.ambush.units.length,50);});
 test('yellow hits immediately and accepts repeated presses for every animal and child',()=>{for(const role of ['jj','michelle'])for(const id of Object.keys(SPECIALS)){const {e,r}=setup();e.powers[role]=45;e.animalForms[role]=id;put(r,0x478,220);put(r,0x47c,180);Object.assign(e.michelle,{x:220,y:180,face:1});const t=enemy(r,0x8d0,80),far=enemy(r,0x940,12,145);e.world=readWorld(r);assert.equal(e.action(role,'attack'),true);const p=role==='jj'?e.world.jj:e.michelle;assert.ok(p.x<150,id+' zipped immediately');assert.equal(p.face,-1);assert.equal(e.animalPose(role).kind,'melee');assert.equal(word(r,t.slot+0x46),1,id+' hits without advancing time');assert.equal(e.meleeCooldowns[role],0);put(r,t.slot+0x46,0);assert.equal(e.action(role,'attack'),true,'recovery never blocks the next press');assert.equal(word(r,t.slot+0x46),1);assert.equal(word(r,far.slot+0x46),0,'distant enemies untouched');assert.equal(e.animalCombat.projectiles.length,0);}});

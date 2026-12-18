@@ -11,8 +11,15 @@ try{
  const answer=await page.evaluate(()=>{const q=__turtles.engine.questions.round.questions[0];return q.choices.indexOf(q.answer);});
  await page.locator('.quiz-choice').nth(answer).click();await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='feedback');await page.locator('#quiz-next').click();
  await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='wheel');await page.locator('.reward-wheel').waitFor({state:'visible'});await page.screenshot({path:'test-results/turtles-reward-wheel.png'});
- await page.locator('#quiz-next').click();await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='reveal');assert.equal(await page.locator('.reward-disc span').count(),35);await page.locator('#quiz-next').click();await page.waitForFunction(()=>!__turtles.engine.paused);
- console.log('PASS question first, 35-icon wheel, explicit spin, reveal, resume');
+ await page.locator('#quiz-next').click();await page.locator('#quiz-respin').waitFor({state:'visible'});assert.equal(await page.locator('.reward-disc span').count(),35);
+ const first=await page.locator('#quiz-prompt').textContent();
+ await page.locator('#quiz-respin').click();
+ await page.waitForFunction(()=>__turtles.engine.questions.round.phase==='spinning'&&document.querySelector('#quiz-respin').hidden);
+ await page.locator('#quiz-respin').waitFor({state:'visible'});
+ assert.notEqual(await page.locator('#quiz-prompt').textContent(),first);
+ assert.equal(await page.evaluate(()=>__turtles.engine.paused),true);
+ await page.locator('#quiz-next').click();await page.waitForFunction(()=>!__turtles.engine.paused);
+ console.log('PASS question first, 35-icon wheel, solo respin on Dad’s screen, keep, resume');
  await page.evaluate(()=>{const e=__turtles.engine;e.powers.jj=0;e.ambush.start(e.world,{count:8,duration:2});window.safe=setInterval(()=>{e.ram[0x44a]=48;e.ram[0x4ba]=80;},50);});
  await page.waitForFunction(()=>__turtles.engine.ambush.units.filter(u=>u.nativeSlot).length>=2,null,{timeout:12000});
  await page.waitForTimeout(2500);
