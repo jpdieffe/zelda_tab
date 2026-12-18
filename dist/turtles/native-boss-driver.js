@@ -1,78 +1,124 @@
-import {isBoss} from './boss-info.js';
-import {word,put,signed,romOffset,stateBlock,findMemory,readPlayer,readWorld,enemyPieces,enemyPalettes,rasterSprite,queueCompanionHit} from './native-memory.js';
-import {bossBackground} from './boss-background.js';
+import {bossAvatar} from './boss-avatar.js';
 import {BossBattles} from './boss-battles.js';
-const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-// A second native core retains the boss's entire original encounter: multipart
-// sprites, animation scripts, projectiles, AI attack selection and hurt states.
-// Only inputs/targets and the resulting collisions are bridged to the live game.
-export class NativeBossDriver{
- constructor(item){this.item=item;this.attackLeft=0;this.mode='attack';this.targets=new Map();this.sprites=[];this.lastDadHP=null;this.lastBossHP=null;this.clock=0;this.specials=new BossBattles();this.canvasCache=new Map();this.mirror=1;}
- get ram(){return this.gm.Module.HEAPU8.subarray(this.ramPointer,this.ramPointer+131072);}
- get vram(){return this.gm.Module.HEAPU8.subarray(this.vramPointer,this.vramPointer+65536);}
- async start(e){
-  this.frame=document.createElement('iframe');this.frame.title='Boss animation';this.frame.tabIndex=-1;this.frame.setAttribute('aria-hidden','true');this.frame.style.cssText='position:fixed;width:512px;height:448px;left:-10000px;top:0;pointer-events:none';this.frame.src=new URL('./native.html',import.meta.url);document.body.append(this.frame);
-  const deadline=performance.now()+90000;while(!this.frame.contentWindow?.nativeReady){if(performance.now()>deadline)throw Error('Boss form could not load. Try switching again.');await wait(100);}
-  this.gm=this.frame.contentWindow.EJS_emulator.gameManager;this.gm.functions.setKeyboardEnabled(0);
-  const al=this.gm.Module.AL?.currentCtx;if(al)al.gain.gain.value=0;
-  this.gm.loadState(this.item.state.slice());this.gm.toggleMainLoop(1);await wait(240);this.gm.toggleMainLoop(0);
-  const [size,start]=this.gm.functions.saveStateInfo().split('|').map(Number),heap=this.gm.Module.HEAPU8,state=heap.slice(start,start+size);
-  const ram=findMemory(heap,stateBlock(state,'RAM',131072),start,size),vram=findMemory(heap,stateBlock(state,'VRA',65536),start,size),rom=findMemory(heap,e.rom);
-  if(ram.length!==1||vram.length!==1||rom.length!==1)throw Error('Boss memory could not connect.');
-  [this.ramPointer]=ram;[this.vramPointer]=vram;[this.romPointer]=rom;
-  // Prevent native HUD sprite indexing from overflowing the original HP range.
-  for(const address of [0x029755,0x029770])heap[this.romPointer+romOffset(address)]=0x6b;
-  const entry=word(e.rom,romOffset(0x01a549)+this.item.type-2)+1;this.entry=this.romPointer+romOffset(0x030000|entry);this.entryByte=heap[this.entry];
-  const r=this.ram,s=this.item.slot;
-  for(let slot=0x8d0;slot<0xcc0;slot+=0x70)if(slot!==s&&word(r,slot+0x14)>=0x130&&!isBoss(word(r,slot+0x14))&&word(r,slot+0x40)!==s){for(const offset of [0,0x3f0,0x7e0])r.fill(0,slot+offset,slot+offset+0x70);}
-  this.nativeMax=Math.max(1,Math.round(this.item.max*6/50));put(r,s+0x4a,this.nativeMax);this.lastBossHP=this.nativeMax;
-  const p=readPlayer(r,s);this.offset={x:128-p.x,y:e.world.dad.y-p.y};this.lastDadHP=e.world.dad.hp;
-  this.specials.records.set(0x400,{slot:0x400,type:this.item.type,hp:e.world.dad.hp,max:48,half:false,clock:0,special:null});
-  this.ready=true;this.gm.toggleMainLoop(1);this.setRunning(false);
- }
- setRunning(value){if(!this.gm)return;this.gm.Module.HEAPU8[this.entry]=value?this.entryByte:0x6b;}
- action(type){if(!this.ready)return false;if(type==='attack'){this.attackLeft=Math.max(this.attackLeft,3);return true;}if(type==='power'){const b=this.specials.records.get(0x400);if(b.special||b.clock<29.99)return false;b.requested=true;return true;}return false;}
- step(e,dt){
-  if(!this.ready)return;this.gm.toggleMainLoop(e.paused||!e.world.active?0:1);if(e.paused||!e.world.active)return;
-  const r=this.ram,s=this.item.slot,dad=e.world.dad,data=e.inputs.dad;
-  this.attackLeft=Math.max(0,this.attackLeft-dt);if(data.attack)this.action('attack');
-  // Read native player damage before repositioning targets for the next frame.
-  for(const [slot,target]of this.targets){const hp=word(r,slot+0x4a);if(hp<48){const live=e.enemies.find(t=>t.slot===target.slot&&t.type===target.type);if(live)e.hitEnemy(live,{...live,face:readPlayer(r,s).face},Math.min(16,48-hp));}put(r,slot+0x4a,48);}
-  const b=readPlayer(r,s);if(!b.type||!b.hp){this.attackLeft=0;put(r,s+0x4a,this.nativeMax);}
-  const recent=performance.now()-data.at<700;
-  if(recent&&(data.x||data.y)){
-   const x=clamp(dad.x+data.x*95*dt,12,244),y=clamp(dad.y+data.y*70*dt,110,210);if(data.x&&[0x14a,0x152].includes(this.item.type))this.mirror=data.x>0?-1:1;this.offset.x=x-b.x*this.mirror;this.offset.y=y-b.y;
-   if(data.x){b.face=Math.sign(data.x);put(r,s+0x42,b.face<0?1:0);put(r,s+4,b.face<0?word(r,s+4)|0x2020:word(r,s+4)&~0x2020);}
-  }
-  const x=clamp(b.x*this.mirror+this.offset.x,10,246),y=clamp(b.y+this.offset.y,110,212);
-  this.offset.x=x-b.x*this.mirror;this.offset.y=y-b.y;
-  put(e.ram,dad.slot+8,x);put(e.ram,dad.slot+12,y);put(e.ram,dad.slot+16,clamp(b.z,-90,0));put(e.ram,dad.slot+4,b.face<0?word(e.ram,dad.slot+4)|0x2020:word(e.ram,dad.slot+4)&~0x2020);
-  if(this.lastDadHP!==null&&dad.hp<this.lastDadHP){const native=readWorld(r).enemies.find(t=>t.slot===s);if(native)queueCompanionHit(r,native,{...native,face:-b.face},this.lastDadHP-dad.hp);}
-  this.lastDadHP=dad.hp;
-  const candidates=e.enemies.filter(t=>t.hp>0&&t.x>=0&&t.x<=256).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
-  this.targets.clear();
-  for(const [i,slot]of [0x400,0x470].entries()){
-   const target=candidates[i]||candidates[0];put(r,slot+0x4a,48);put(r,slot+0x14,i?2:8);if(!target)put(r,slot+8,-200);
-   if(target){this.targets.set(slot,{slot:target.slot,type:target.type});put(r,slot+8,clamp((target.x-this.offset.x)/this.mirror,-24,280));put(r,slot+12,clamp(target.y-this.offset.y,110,212));put(r,slot+16,target.z||0);}
-   for(const a of [6,10,0x1c,0x1e,0x20,0x22])put(r,slot+a,0);
-  }
-  this.setRunning(this.attackLeft>0&&candidates.length>0);
-  const special=this.specials.records.get(0x400);special.hp=dad.hp;
-  // Same growth, explosion and missile storm as the enemy boss, now hitting foes.
-  const charged=special.clock+dt>=30;if(charged&&!special.requested)special.clock=30-dt-.00001;
-  this.specials.step(dt,e.world,e.ram,candidates.map(t=>({...t,role:String(t.slot)})),(target,source)=>e.hitEnemy(target,{...target,face:source.x<target.x?1:-1},16),text=>e.say(text.replace('Get ready to dodge!','Dad’s missile storm!'),4));
-  if(special.special)special.requested=false;
-  this.capture();
- }
- capture(){
-  const r=this.ram,palettes=enemyPalettes(r);this.sprites=[];
-  for(let slot=0x8d0;slot<0x14a0;slot+=0x70){const p=readPlayer(r,slot);if(!p.type||!p.frame||p.x<-128||p.x>384)continue;const pieces=enemyPieces(r,slot);if(!pieces.length)continue;
-   const pixels=rasterSprite(r,this.vram,pieces,palettes);let canvas=this.canvasCache.get(slot);if(!canvas){canvas=document.createElement('canvas');canvas.width=canvas.height=128;this.canvasCache.set(slot,canvas);}canvas.getContext('2d').putImageData(new ImageData(pixels.data,128,128),0,0);this.sprites.push({p,canvas});
-  }
-  if([0x14a,0x152].includes(this.item.type)){if(!this.background){this.background=document.createElement('canvas');this.background.width=256;this.background.height=224;}this.background.getContext('2d').putImageData(new ImageData(bossBackground(r,this.vram),256,224),0,0);}
- }
- draw(c){if(!this.ready)return;c.save();c.beginPath();c.rect(0,64,512,358);c.clip();c.translate(this.offset.x*2,this.offset.y*2);c.scale(this.mirror,1);if(this.background)c.drawImage(this.background,0,0,512,448);for(const {p,canvas}of this.sprites.sort((a,b)=>a.p.y-b.p.y))c.drawImage(canvas,Math.round(p.x-64)*2,Math.round(p.y+p.z-96)*2,256,256);c.restore();const forms={[this.item.type]:{frames:[this.sprites.find(s=>s.p.slot===this.item.slot)?.canvas].filter(Boolean)}};this.specials.draw(c,forms,{hud:false});}
+import {hitLane} from './directional-hits.js';
 
- stop(){this.ready=false;this.gm?.toggleMainLoop(0);this.frame?.remove();this.frame=null;}
+export const STORM_RECHARGE=30;
+const attacks={
+ 0xfe:['CANNON','#ff8133','bolt'],
+ 0x144:['RAY GUN','#ffcd32','bolt'],
+ 0x146:['ROCKET FIST','#51edff','rocket'],
+ 0x148:['SHELL DISC','#c5ff47','disc'],
+ 0x14a:['TORPEDO','#ff4d4d','rocket'],
+ 0x14e:['BLASTER','#ff9970','bolt'],
+ 0x150:['SLASH','#b588ff','slash'],
+ 0x152:['UFO RAY','#33eeff','bolt'],
+ 0x56:['CLAW WAVE','#ffbe57','slash'],
+ 0x1a0:['CLAW WAVE','#ffbe57','slash'],
+ 0x1a2:['KNIFE','#96ebff','slash'],
+ 0x1a8:['CANNON','#ff9955','rocket'],
+ 0x1ac:['SONIC DISC','#ff78c9','disc'],
+ 0x1ae:['FIRE WAVE','#6bff79','slash'],
+};
+
+// Raphael remains the live controller and collision body, including on riding
+// stages. This driver only owns the overlay and the attacks Dad actually fires.
+export class NativeBossDriver{
+ constructor(item){
+  this.item=item;
+  [this.label,this.color,this.kind]=attacks[item.type];
+  this.shots=[];this.cooldown=0;this.stormWait=STORM_RECHARGE;
+  this.specials=new BossBattles();
+  this.storm={type:item.type,manual:true,hp:1,special:null};
+  this.specials.records.set(0x400,this.storm);
+ }
+ start(e){
+  this.frames=bossAvatar(this.item);
+  this.forms={[this.item.type]:{frames:this.frames,bossCrop:{x:0,y:0,w:128,h:120}}};
+  this.face=e.world.dad.face;this.level=e.world.level;
+ }
+ steer(e){
+  const input=e.inputs.dad;
+  if(performance.now()-input.at<700&&Math.abs(input.x)>.25)this.face=Math.sign(input.x);
+ }
+ action(e,type){
+  const p=e.world.dad;
+  if(!p.type||p.dead||!p.hp)return false;
+  if(type==='power'){
+   if(this.stormWait>0||this.storm.special)return false;
+   this.stormWait=STORM_RECHARGE;this.storm.special={age:0,volley:0};
+   e.say('Dad’s missile storm!',4);return true;
+  }
+  if(type!=='attack'||this.cooldown>0)return false;
+  this.steer(e);
+  this.cooldown=.32;
+  this.shots.push({origin:p.x,x:p.x,y:p.y,z:p.z,face:this.face,age:0,hits:new Set()});
+  return true;
+ }
+ scroll(dx,dy){
+  for(const s of this.shots){s.origin-=dx;s.x-=dx;s.y-=dy;}
+ }
+ step(e,dt){
+  const dad=e.world.dad;
+  if(this.level!==e.world.level||dad.dead||!dad.type){
+   this.stop();this.level=e.world.level;this.face=dad.face;return;
+  }
+  this.steer(e);
+  this.cooldown=Math.max(0,this.cooldown-dt);
+  this.stormWait=Math.max(0,this.stormWait-dt);
+  this.shots=this.shots.filter(s=>{
+   const before=(s.x-s.origin)*s.face;
+   s.age+=dt;s.x+=s.face*325*dt;
+   hitLane(e,s,before-16,before+325*dt+15,19,16,32,s.z);
+   return s.x>=-25&&s.x<=281&&s.age<1;
+  });
+  if(this.specials.danger){
+   // Keep each wave unit's identity when forwarding a missile hit.
+   const targets=e.enemies.map(t=>({...t,target:t,role:t.ambush?'wave'+t.id:t.slot}));
+   this.specials.step(dt,e.world,e.ram,targets,(p,source)=>
+    e.hitEnemy(p.target,{...p,face:source.x<p.x?1:-1},16));
+  }
+ }
+ draw(c,e){
+  const p=e.world.dad;
+  if(!p.type||p.dead||!e.world.active)return;
+  const flying=[0x144,0x152].includes(this.item.type),n=this.frames.length;
+  const data=e.inputs.dad,moving=performance.now()-data.at<700&&(data.x||data.y);
+  const attack=this.cooldown>.13;
+  const frame=attack?n-1:(moving||flying)?Math.floor(e.time*10)%Math.max(1,n-1):0;
+  const bob=Math.sin(e.time*(moving?16:5))*(flying?3:moving?1.8:.6);
+  c.save();c.beginPath();c.rect(0,64,512,358);c.clip();c.scale(2,2);
+  c.save();c.translate(p.x,p.y);c.scale(this.face,1);
+  c.fillStyle='#12082670';c.beginPath();c.ellipse(0,0,23,5,0,0,Math.PI*2);c.fill();
+  const foot=({0x14a:126,0x14e:122,0x152:94,0xfe:101})[this.item.type]||96;
+  c.translate(0,p.z+bob-(flying?9:0));
+  if(attack)c.rotate(-.09*Math.sin((.32-this.cooldown)*16));
+  if([0x14a,0x14e,0xfe].includes(this.item.type))c.scale(.8,.8);
+  c.drawImage(this.frames[frame],-64,-foot);c.restore();
+  // A small arrow makes the firing direction visible on symmetrical vehicles.
+  c.save();c.translate(p.x,p.y+p.z-4);c.scale(this.face,1);c.fillStyle='#ff605d';
+  c.beginPath();c.moveTo(18,-4);c.lineTo(26,0);c.lineTo(18,4);c.fill();c.strokeStyle='#fff';c.stroke();c.restore();
+  for(const s of this.shots){
+   c.save();c.translate(s.x,s.y+s.z-26);c.scale(s.face,1);this.drawShot(c,s.age);c.restore();
+  }
+  c.restore();this.specials.draw(c,this.forms,{hud:false});
+ }
+ drawShot(c,age){
+  c.fillStyle=this.color+'88';c.fillRect(-26,-3,27,6);
+  c.strokeStyle=this.color;c.fillStyle=this.color;c.lineWidth=4;
+  if(this.kind==='slash'){
+   for(let i=0;i<2;i++){c.beginPath();c.arc(-13-7*i,0,20,-1.25,1.25);c.stroke();c.lineWidth=2;c.strokeStyle='#fff';}
+  }else if(this.kind==='disc'){
+   c.rotate(age*19);c.beginPath();c.arc(0,0,10,0,Math.PI*2);c.stroke();
+   c.fillStyle='#fff';c.fillRect(-13,-1,26,2);c.fillRect(-1,-13,2,26);
+  }else if(this.kind==='rocket'){
+   c.fillStyle='#ffbc33';c.fillRect(-17,-3,9,6);c.fillStyle='#263045';c.fillRect(-10,-6,16,12);
+   c.fillStyle='#d4ebff';c.fillRect(-8,-4,14,8);c.fillStyle=this.color;c.fillRect(4,-5,5,10);c.fillRect(9,-3,3,6);
+  }else{
+   c.beginPath();c.ellipse(0,0,14,7,0,0,2*Math.PI);c.fill();c.fillStyle='#fff';c.fillRect(-12,-2,21,4);
+  }
+ }
+ stop(){
+  this.shots=[];this.cooldown=0;this.storm.special=null;
+  this.specials.missiles=[];this.specials.blasts=[];this.specials.hurt={};
+ }
 }

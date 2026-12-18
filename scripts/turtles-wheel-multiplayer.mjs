@@ -1,3 +1,4 @@
+import {WHEEL_REWARDS} from '../dist/turtles/rampage-questions.js';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {serve} from './serve.mjs';
@@ -8,22 +9,26 @@ try{
  const url='http://127.0.0.1:4224/turtles/?test=1';await dad.goto(url+'&role=dad');await dad.waitForFunction(()=>window.__turtles?.engine?.ready&&__turtles.connection.peer.open,null,{timeout:100000});
  const code=(await dad.locator('#room').textContent()).replace('CODE ','');
  for(const [p,role]of [[jj,'jj'],[michelle,'michelle']]){await p.goto(url);await p.waitForFunction(()=>window.__turtles);await p.locator('[data-role='+role+']').click();await p.locator('#code').fill(code);await p.locator('#join-form button').click();await p.waitForFunction(()=>document.getElementById('remote-video').videoWidth>0,null,{timeout:30000});}
+ async function spinFor(jjReward,michelleReward){
  await dad.locator('#questions').click();await jj.locator('#quiz-next').click();
  for(const [p,role]of [[jj,'jj'],[michelle,'michelle']]){
   await p.waitForFunction(role=>__turtles.state.question?.phase==='question'&&__turtles.state.question.role===role,role);
   const answer=await dad.evaluate(()=>{const r=__turtles.engine.questions.round,q=r.questions[r.index];return q.choices.indexOf(q.answer);});await p.locator('.quiz-choice').nth(answer).click();await p.waitForFunction(()=>__turtles.state.question.phase==='feedback');
   assert.ok(!(await p.locator('#quiz-feedback').textContent()).includes('won'));await p.locator('#quiz-next').click();
  }
- for(const [p,role,index]of [[jj,'jj',3],[michelle,'michelle',18]]){
+ for(const [p,role,reward]of [[jj,'jj',jjReward],[michelle,'michelle',michelleReward]]){
+  const index=WHEEL_REWARDS.indexOf(reward);
   await p.waitForFunction(role=>__turtles.state.question?.phase==='wheel'&&__turtles.state.question.role===role,role);
-  await dad.evaluate(index=>{__turtles.engine.questions.random=()=>(index+.5)/21;},index);
+  await dad.evaluate(chance=>{__turtles.engine.questions.random=()=>chance;},(index+.5)/WHEEL_REWARDS.length);
   await p.locator('.reward-wheel').waitFor({state:'visible'});if(role==='michelle')await p.screenshot({path:'test-results/turtles-wheel-phone.png'});
   await p.locator('#quiz-next').click();await p.waitForFunction(()=>__turtles.state.question.phase==='spinning');assert.equal(await p.locator('#quiz-next').isDisabled(),true);
   await p.waitForFunction(()=>__turtles.state.question.phase==='reveal');assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
   await p.locator('#quiz-next').click();
  }
  await dad.waitForFunction(()=>!__turtles.engine.paused&&__turtles.engine.powers.jj>43&&__turtles.engine.powers.michelle>43);
- assert.deepEqual(await dad.evaluate(()=>__turtles.engine.animalForms),{jj:'dragon',michelle:'octopus'});
+ assert.deepEqual(await dad.evaluate(()=>__turtles.engine.animalForms),{jj:jjReward,michelle:michelleReward});
+ }
+ await spinFor('dragon','octopus');
  await michelle.locator('#power-attack').waitFor({state:'visible'});await michelle.locator('#power-attack').click();
  await dad.waitForFunction(()=>__turtles.engine.powerCooldowns.michelle>6);
  await michelle.waitForFunction(()=>document.getElementById('power-attack').disabled);
@@ -31,6 +36,23 @@ try{
  await dad.waitForFunction(()=>__turtles.engine.animalCombat.projectiles.length>0);assert.ok(await dad.evaluate(()=>__turtles.engine.animalCombat.projectiles.every(p=>p.shape==='bubble'&&p.face===1)));
  const started=Date.now();await michelle.waitForFunction(()=>!document.getElementById('power-attack').disabled,null,{timeout:9000});assert.ok(Date.now()-started>5000);
  console.log('PASS both real peers answer, spin individually, receive matching forms, and see blue recharge');
+ await dad.evaluate(()=>{const e=__turtles.engine;e.powers.jj=e.powers.michelle=0;});
+ await spinFor('stomp','porcupine');
+ for(const [p,label]of [[jj,'STOMP'],[michelle,'FIRE']]){
+  await p.waitForFunction(label=>document.querySelector('#attack small').textContent===label,label);
+  assert.equal(await p.locator('#power-attack').isVisible(),false);
+  assert.ok(await p.locator('#shield').isVisible());assert.ok(await p.locator('#jump').isVisible());
+ }
+ await dad.evaluate(()=>{
+  const e=__turtles.engine;e.ram[0x478]=112;e.ram[0x47c]=162;
+  Object.assign(e.michelle,{x:190,y:200,face:-1});
+ });
+ await Promise.all([jj.locator('#attack').tap(),michelle.locator('#attack').tap()]);
+ await dad.waitForFunction(()=>{const shots=__turtles.engine.weapons.shots;return shots.filter(s=>s.id==='stomp').length===2;});
+ await dad.waitForFunction(()=>__turtles.engine.meleeCooldowns.michelle>0||__turtles.engine.weapons.shots.some(s=>s.id==='porcupine'));
+ await dad.waitForTimeout(110);
+ await dad.locator('#screen').screenshot({path:'test-results/turtle-weapons.png'});
+ console.log('PASS both turtle weapon rewards work from the connected children’s devices');
  await jj.evaluate(()=>__turtles.connection.close());await dad.waitForFunction(()=>!__turtles.engine.connected.jj);
  await dad.locator('#questions').click();await michelle.waitForFunction(()=>__turtles.state.question?.phase==='ready');assert.equal(await michelle.evaluate(()=>__turtles.state.question.total),1);
  assert.ok(!(await michelle.locator('#quiz-parent-prompt').textContent()).includes('JJ'));

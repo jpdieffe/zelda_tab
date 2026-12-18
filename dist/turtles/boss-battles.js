@@ -26,16 +26,21 @@ export class BossBattles{
   for(const role of Object.keys(this.hurt))this.hurt[role]=Math.max(0,this.hurt[role]-dt);
   for(const b of this.records.values()){
    if(!b.hp||b.hp>0x7fff){b.special=null;continue;}
-   if(!b.half&&b.hp<=b.max/2){
+   if(!b.manual&&!b.half&&b.hp<=b.max/2){
     b.half=true;this.rush.start(world,{count:150,duration:60,bothSides:true,append:true});this.rushLeft=60;
     announce('Half health! Enemies from BOTH sides for 60 seconds!',5);
    }
-   b.clock+=dt;
-   const p=readPlayer(r,b.slot);
-   if(b.clock>=30&&!b.special){b.clock-=30;b.special={age:0,x:p.x,y:p.y,z:p.z,volley:0};announce(BOSSES[b.type]+' is growing! Get ready to dodge!',4);}
+   if(!b.manual){
+    b.clock+=dt;
+    if(b.clock>=30&&!b.special){
+     const p=readPlayer(r,b.slot);
+     b.clock-=30;b.special={age:0,x:p.x,y:p.y,z:p.z,volley:0};
+     announce(BOSSES[b.type]+' is growing! Get ready to dodge!',4);
+    }
+   }
    if(!b.special)continue;
    const s=b.special;s.age+=dt;
-   if(s.age<3){put(r,b.slot+8,s.x);put(r,b.slot+12,s.y);put(r,b.slot+16,s.z);}
+   if(!b.manual&&s.age<3){put(r,b.slot+8,s.x);put(r,b.slot+12,s.y);put(r,b.slot+16,s.z);}
    if(s.age>=3&&s.volley===0){this.blasts.push({x:128,y:156,age:0});}
    while(s.volley<3&&s.age>=3+s.volley*.45){
     for(let i=0;i<12;i++){
