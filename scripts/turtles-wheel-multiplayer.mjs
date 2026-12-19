@@ -20,20 +20,25 @@ try{
   await p.waitForFunction(role=>__turtles.state.question?.phase==='wheel'&&__turtles.state.question.role===role,role);
   await p.locator('.reward-wheel').waitFor({state:'visible'});if(role==='michelle')await p.screenshot({path:'test-results/turtles-wheel-phone.png'});
   assert.equal(await p.locator('#quiz-respin').isVisible(),false);
-  let previous=null,angle=0;
+  await p.locator('#quiz-turn').filter({hasText:'5 spins available'}).waitFor();
+  let previous=null,angle=0,spin=0;
   for(const prize of [...(declined[role]||[]),reward]){
+   spin++;
    const bag=WHEEL_REWARDS.filter(id=>id!==previous);
    await dad.evaluate(chance=>{__turtles.engine.questions.random=()=>chance;},(bag.indexOf(prize)+.5)/bag.length);
    await p.locator(previous?'#quiz-respin':'#quiz-next').tap();
    await p.waitForFunction(()=>__turtles.state.question.phase==='spinning'&&document.querySelector('#quiz-next').disabled&&document.querySelector('#quiz-respin').hidden);
-   await p.waitForFunction(()=>__turtles.state.question.phase==='reveal'&&!document.querySelector('#quiz-respin').hidden);
+   await p.locator('.reward-prize').waitFor({state:'visible'});
+   assert.ok((await p.locator('#quiz-turn').textContent()).includes('Spin '+spin+' of 5'));
+   assert.equal(await p.locator('#quiz-respin').isVisible(),spin<5);
+   assert.equal(await p.locator('#quiz-respin').isDisabled(),spin===5);
    assert.equal(await p.evaluate(()=>__turtles.state.question.wheel.index),WHEEL_REWARDS.indexOf(prize));
    const rotation=await p.locator('.reward-disc').evaluate(d=>parseFloat(d.style.transform.slice(7)));
    assert.ok(rotation-angle>1400);angle=rotation;
    assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
    if(declined[role]){
     assert.equal(await p.locator('#quiz-next').textContent(),'Keep it!');
-    for(const button of ['#quiz-next','#quiz-respin']){
+    for(const button of spin===5?['#quiz-next']:['#quiz-next','#quiz-respin']){
      assert.ok(await p.locator(button).evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight&&b.getBoundingClientRect().height>=44));
     }
     await p.screenshot({path:'test-results/turtles-respin-'+role+'-'+prize+'.png'});
@@ -45,9 +50,9 @@ try{
  await dad.waitForFunction(()=>!__turtles.engine.paused&&__turtles.engine.powers.jj>0&&__turtles.engine.powers.michelle>0);
  assert.deepEqual(await dad.evaluate(()=>__turtles.engine.animalForms),{jj:jjReward,michelle:michelleReward});
  }
- await spinFor('dragon','octopus',{jj:['ambush'],michelle:['pretzel','pinkHeart']});
+ await spinFor('dragon','octopus',{jj:['ambush','heal','bear','tiger'],michelle:['pretzel','pinkHeart','raptor','dragon']});
  assert.ok(await dad.evaluate(()=>{const e=__turtles.engine;return !e.ambush.units.length&&!e.heartWave.units.length&&!e.pretzel.boss;}));
- console.log('PASS both children can spin again, and only accepted rewards start');
+ console.log('PASS five spins per child, only Keep it on spin five, and only accepted rewards start');
  await michelle.locator('#power-attack').waitFor({state:'visible'});await michelle.locator('#power-attack').click();
  await dad.waitForFunction(()=>__turtles.engine.powerCooldowns.michelle>6);
  await michelle.waitForFunction(()=>document.getElementById('power-attack').disabled);

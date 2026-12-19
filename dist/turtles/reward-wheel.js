@@ -3,12 +3,13 @@ import {WHEEL_REWARDS,REWARD_ICONS,rewardName,SPIN_SECONDS} from './rampage-ques
 import {TURTLE_WEAPONS,drawWeaponIcon} from './turtle-weapons.js';
 import {SPRITE_ASSETS} from './sprite-assets.js';
 import {loadAnimalSprites,drawIllustratedAnimal} from './illustrated-animals.js';
+const canRespin=q=>q?.phase==='reveal'&&q.wheel.spins<q.wheel.limit;
 export class RewardQuestionView extends QuestionView{
  constructor(answer,next,respin){
   super(answer,next);
   this.respin=document.getElementById('quiz-respin');
   this.respin.onclick=()=>{
-   if(this.question?.phase!=='reveal'||this.pending||!this.connected)return;
+   if(!canRespin(this.question)||this.pending||!this.connected)return;
    this.pending=true;this.updateDisabled();
    respin(this.question.token);
   };
@@ -16,18 +17,22 @@ export class RewardQuestionView extends QuestionView{
  updateDisabled(){
   super.updateDisabled();
   this.next.disabled||=this.question?.phase==='spinning';
-  this.respin.disabled=this.pending||!this.connected||this.question?.phase!=='reveal';
+  this.respin.disabled=this.pending||!this.connected||!canRespin(this.question);
  }
  render(q){
   super.render(q);
   this.wheel.hidden=!q?.wheel;
-  this.respin.hidden=q?.phase!=='reveal';
+  this.respin.hidden=!canRespin(q);
   if(!q?.wheel){this.spinToken=null;return;}
   this.loadIcons();this.choices.hidden=true;
   document.getElementById('quiz-title').textContent=q.phase==='reveal'?'Your reward!':'Reward wheel';
-  const index=q.wheel.index;
+  const {index,spins,limit}=q.wheel;
   if(this.spinToken!==q.token){
    this.spinToken=q.token;
+   if(limit){
+    const count=spins?`Spin ${spins} of ${limit}`:`${limit} spins available`;
+    document.getElementById('quiz-turn').textContent=`${q.name}’s turn · ${count}`;
+   }
    if(q.phase==='wheel'){
     this.turns=0;
     this.disc.style.transition='none';this.disc.style.transform='rotate(0deg)';

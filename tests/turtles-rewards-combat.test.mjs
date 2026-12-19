@@ -39,6 +39,33 @@ test('repeat spins skip the last prize and keep the question and turn until acce
   assert.deepEqual(q.advance(q.token()),['michelle']);assert.deepEqual(round.rewards,{michelle:round.result});
  }
 });
+test('each child gets five spins including the first, even when changing devices',()=>{
+ const {e}=setup(),q=e.questions;
+ let draws=0;q.random=()=>{draws++;return 0;};
+ e.startQuestions();answers(q);
+ for(const role of ['jj','michelle']){
+  assert.equal(q.snapshot().role,role);
+  assert.deepEqual(q.snapshot().wheel,{spins:0,limit:5,index:null});
+  for(let spin=1;spin<=5;spin++){
+   const token=q.token(),action=spin===1?'next':'respin';
+   assert.ok(e.questionAction(spin%2?role:'dad',action,token));
+   assert.equal(e.questionAction('jj',action,token),false);
+   assert.equal(q.snapshot().wheel.spins,spin);
+   q.step(4);
+   assert.equal(q.snapshot().phase,'reveal');
+   assert.equal(q.snapshot().wheel.spins,spin);
+  }
+  const final=q.snapshot();
+  for(const device of [role,'jj','dad'])assert.equal(e.questionAction(device,'respin',final.token),false);
+  assert.deepEqual(q.snapshot(),final);
+  assert.equal(e.questionAction(role,'next',final.token),true);
+ }
+ assert.equal(draws,10);assert.equal(e.paused,false);
+ e.connect('jj',false);e.startQuestions();answers(q);
+ assert.equal(q.snapshot().role,'michelle');assert.equal(q.snapshot().wheel.spins,0);
+ assert.ok(e.questionAction('michelle','next',q.token()));q.step(4);
+ assert.ok(e.questionAction('michelle','next',q.token()));assert.equal(e.paused,false);
+});
 test('discarding wheel events never starts them or changes the first child’s prize',()=>{
  const {e,r}=setup();put(r,0x44a,7);e.world=readWorld(r);
  e.startQuestions();const q=e.questions;answers(q);

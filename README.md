@@ -16,6 +16,8 @@ Dad can tap **Autopilot** in the top bar to turn it on or off. It starts off eac
 
 Use the arrows, Attack, Jump, Shield, or a boss attack to take over immediately. Autopilot resumes about a second and a half after you let go. Tap **Autopilot** again for full manual control. Pauses, questions and cutscenes suspend play. Dad still handles questions, menus and continues.
 
+Each child gets **up to five reward wheel spins per question round**, including the first spin. Tap **Keep it!** to take the current prize or **Spin again** to give it up for a new one. On spin five, only **Keep it!** remains. The next child starts with all five spins.
+
 JJ's arrow pad is centered with Jump and Attack immediately to its right. On narrow screens the whole control cluster stays together.
 
 In turtle form, everyone has a **Shield** button (keyboard **K**). It tucks the turtle into the original game's curled-up shell sprite for **3 seconds**, blocking damage including boss explosions and missiles. Movement, Attack and Jump stop while inside the shell. Each player's shield is ready again **10 seconds after activation**; the button shows protection time and recharge progress. Giant ninja turtles can shield too; animal forms cannot. Pauses and scripted scenes freeze the timers. Saving preserves recharge time, but loading never restores an active shield. The sprite comes directly from the original spin-jump graphics and uses Raphael, Leonardo or Donatello's native palette.
