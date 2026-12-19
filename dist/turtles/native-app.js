@@ -15,7 +15,7 @@ const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Le
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
 const releaseId=document.documentElement.dataset.release;
-for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Spin again · '+(releaseId?.slice(-6)||'preview');
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Family team · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 for(const event of ['selectstart','contextmenu'])document.addEventListener(event,e=>{if(e.target.closest?.('button,.controls'))e.preventDefault();});
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
@@ -24,6 +24,7 @@ async function awake(){try{wakeLock=await navigator.wakeLock?.request('screen');
 function controls(){
  $('game').dataset.role=session.role;
  $('player-name').textContent=roles[session.role];$('dad-tools').hidden=session.role!=='dad';$('heal').hidden=$('transform').hidden=true;
+ $('autopilot').hidden=session.role!=='dad';
  $('screen').hidden=session.role!=='dad';$('remote-video').hidden=session.role==='dad';$('sound').hidden=session.role==='dad';
  $('hint').textContent=session.role==='dad'?'Arrows / WASD · Space attacks · J jumps.':'Attack steps toward the closest enemy, then swings.';
 }
@@ -86,6 +87,12 @@ function enableQuestionVoice(){
 const speak=quiz.speak.bind(quiz);quiz.speak=()=>{const children=session.state?.children;const reader=children?.jj?'jj':children?.michelle?'michelle':'dad';if(session.role===reader)speak();};
 $('quiz-listen').onclick=speak;
 $('questions').onclick=()=>{release();session.engine?.startQuestions();broadcast();};
+$('autopilot').onclick=()=>{
+ const engine=session.engine;
+ if(session.role!=='dad'||!engine?.ready||resetting||updating||engine.questions.round)return;
+ engine.setAutopilot(!engine.autopilot);
+ $('screen').focus({preventScroll:true});ui();
+};
 const inventoryButton = document.createElement('button');inventoryButton.id='boss-inventory';inventoryButton.textContent='Boss inventory';$('questions').after(inventoryButton);
 const inventoryDialog=document.createElement('dialog');
 inventoryDialog.id='boss-inventory-dialog';
@@ -179,6 +186,10 @@ $('sound').onclick=()=>{const v=$('remote-video');v.muted=!v.muted;if(!v.muted)e
 function broadcast(){if(session.role==='dad'&&session.engine){session.state=session.engine.snapshot();session.connection?.send({type:'state',state:session.state});}}
 function ui(){
  const s=session.state,host=session.role==='dad',online=host||session.connected&&performance.now()-session.lastState<4000;
+ const pilot=host&&session.engine?.autopilot;
+ $('autopilot').disabled=!host||!session.engine?.ready||resetting||updating||!!s?.question;
+ $('autopilot').setAttribute('aria-pressed',String(!!pilot));
+ $('autopilot').querySelector('span').textContent=pilot?'On':'Off';
  $('pause').textContent=s?.paused?'Resume':'Pause';$('pause').disabled=!s?.ready||!!s?.question;$('save').disabled=!s?.ready;
  $('questions').disabled=!s?.active||!!s?.question||s?.dadDead||!s?.children?.jj&&!s?.children?.michelle;
  $('again').disabled=$('retry').disabled=!!s?.question;
@@ -225,6 +236,7 @@ function ui(){
  }
  if(shielding)$('hint').textContent='Safe in your shell. Wait for the attack to pass!';
  else if(!power&&!boss&&!s?.question)$('hint').textContent=host?'Move right to bring the team. Shield / K blocks damage for 3s.':'Shield blocks damage for 3s. Recharges 10s after use.';
+ if(pilot&&!shielding&&!s?.question&&!s?.paused)$('hint').textContent=pilot.manual?'You have control. Autopilot resumes when you stop.':'Use any play control to take over briefly.';
  $('cancel-questions').hidden=!host;
  const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();

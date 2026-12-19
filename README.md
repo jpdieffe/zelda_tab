@@ -12,6 +12,10 @@ Hosted on GitHub Pages. No ChatGPT account or login is required.
 
 All three devices see the same composited video. Everyone moves with arrow buttons and has Attack and Jump. Dad can use WASD/arrows, Space to attack and J to jump. JJ's Attack briefly moves toward the closest enemy before sending the native attack input; Michelle lunges then swings her staff. JJ's native spare lives replenish without freezing his health; Michelle respawns indefinitely. Dad keeps the original lives and continues.
 
+Dad can tap **Autopilot** in the top bar to turn it on or off. It starts off each session. Only Dad's phone shows the switch and its status. It moves the team forward, lines up attacks, breaks grabs, and tries to dodge or shield against incoming attacks. If Dad has selected a boss, it aims that boss's ranged attacks and uses the missile storm. It uses ordinary controls and can still lose lives.
+
+Use the arrows, Attack, Jump, Shield, or a boss attack to take over immediately. Autopilot resumes about a second and a half after you let go. Tap **Autopilot** again for full manual control. Pauses, questions and cutscenes suspend play. Dad still handles questions, menus and continues.
+
 JJ's arrow pad is centered with Jump and Attack immediately to its right. On narrow screens the whole control cluster stays together.
 
 In turtle form, everyone has a **Shield** button (keyboard **K**). It tucks the turtle into the original game's curled-up shell sprite for **3 seconds**, blocking damage including boss explosions and missiles. Movement, Attack and Jump stop while inside the shell. Each player's shield is ready again **10 seconds after activation**; the button shows protection time and recharge progress. Giant ninja turtles can shield too; animal forms cannot. Pauses and scripted scenes freeze the timers. Saving preserves recharge time, but loading never restores an active shield. The sprite comes directly from the original spin-jump graphics and uses Raphael, Leonardo or Donatello's native palette.
@@ -35,6 +39,8 @@ Turtles has the same **Update game** behavior as Mario: Dad?s current adventure 
 Source lives in `dist/turtles/`. Edit `shell.html` for page markup, then run `node scripts/build-turtles.mjs`. It generates `index.html`, `release.json`, and an immutable release containing the complete JavaScript dependency graph, CSS, and emulator wrapper. The deployment workflow runs this automatically. Older release folders remain available to already-open games. The original ROM is verified with SHA-256 before attaching the family layer. The in-memory player drawing routine and two boss-health display submissions are suppressed, so exact native player sprites or disguises can be composited consistently; the supplied ROM file is unchanged. `assets/family-start.bin` is a fresh level-one state with Raphael and Leonardo selected, not a user save. Pairing uses PeerJS and requires internet and WebRTC connectivity; the emulator initially downloads from the existing EmulatorJS CDN.
 
 `node scripts/turtles-levels-bosses-browser.mjs` checks all ten level transitions, retained multiplayer connections, reduced native boss HP, damage, reinforcements, giant attacks and save/load. `node --test tests/turtles-bosses.test.mjs` checks every boss ID against the original ROM, health scaling, damage limits, wave timing, missiles and persistence.
+
+`node scripts/turtles-autopilot-browser.mjs` checks the switch, automatic play, manual takeover, questions, and phone layouts with three connected browsers. `node --test tests/turtles-autopilot.test.mjs` checks targeting, defenses, boss controls and handoff.
 
 `node scripts/turtles-shield-browser.mjs` checks all three connected controllers, original shell sprites, boss damage protection and expiry, real-time recharge, animal restrictions and phone layouts. `node --test tests/turtles-shield.test.mjs` covers shield rules, native protection, sprite decoding, pause, disconnect and save behavior.
 

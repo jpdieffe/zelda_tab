@@ -1,4 +1,5 @@
 import {PretzelBattle} from './pretzel-battle.js';
+import {DadAutopilot} from './dad-autopilot.js';
 import {drawMount} from './pretzel-art.js';
 import {NativeReinforcementArt} from './native-reinforcements.js';
 import {BossInventory} from './boss-inventory.js';
@@ -21,6 +22,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const input=()=>({x:0,y:0,attack:false,at:0});
 const TYPES={dad:8,jj:2};
 export class NativeEngine{
+ autopilot=null;
  questions=new RampageQuestions();
  animalCombat=new AnimalCombat();
  weapons=new TurtleWeapons();
@@ -153,7 +155,28 @@ export class NativeEngine{
   else Object.assign(this.michelle,{attack:0,jump:0,z:0});
   if(this.questions.round?.questions.some(q=>q.role===role)){this.cancelQuestions();this.say('Team changed. Start Questions again for the players here.',4);}
  }
- input(role,data){if(!this.inputs[role]||!this.connected[role]||!Number.isFinite(data.x)||!Number.isFinite(data.y))return;const x=clamp(data.x,-1,1),y=clamp(data.y,-1,1),d=Math.max(1,Math.hypot(x,y));this.inputs[role]={x:x/d,y:y/d,attack:data.attack===true,at:performance.now()};}
+ releaseDad(){
+  this.inputs.dad=input();this.attackPulse.dad=this.jumpPulse.dad=0;
+  if(this.ready)this.applyKeys(0,new Set());
+ }
+ setAutopilot(enabled){
+  this.releaseDad();
+  this.autopilot=enabled?new DadAutopilot():null;
+ }
+ takeControl(){
+  if(!this.autopilot)return;
+  if(!this.autopilot.manual){this.releaseDad();this.autopilot.reset();}
+  this.autopilot.manual=1.5;
+ }
+ input(role,data){
+  if(!this.inputs[role]||!this.connected[role]||!Number.isFinite(data.x)||!Number.isFinite(data.y))return;
+  if(role==='dad'&&this.autopilot){
+   if(data.x||data.y||data.attack===true)this.takeControl();
+   else if(!this.autopilot.manual)return; // Neutral phone heartbeats aren't a takeover.
+  }
+  const x=clamp(data.x,-1,1),y=clamp(data.y,-1,1),d=Math.max(1,Math.hypot(x,y));
+  this.inputs[role]={x:x/d,y:y/d,attack:data.attack===true,at:performance.now()};
+ }
  get waves(){return [this.ambush,this.bosses.rush,this.heartWave];}
  get bonusEnemies(){
   const targets=this.waves.flatMap(w=>w.targets);
@@ -318,8 +341,9 @@ export class NativeEngine{
   }
   if(this.giantDamageEnabled!==this.isGiant('jj'))this.syncGiantDamage();
  }
- action(role,type){
+ action(role,type,automatic=false){
   if(!this.ready||this.resetting||!this.connected[role]||this.paused)return false;
+  if(role==='dad'&&!automatic)this.takeControl();
   if(type==='start'&&role==='dad'){this.gm.simulateInput(0,3,1);setTimeout(()=>this.gm.simulateInput(0,3,0),120);return true;}
   if(!this.world?.active)return false;
   if(type==='reward')return false;
@@ -350,7 +374,12 @@ export class NativeEngine{
   else this.attackPulse.dad=.12;return true;
  }
  applyKeys(player,keys){for(const key of this.keys[player])if(!keys.has(key))this.gm.simulateInput(player,key,0);for(const key of keys)if(!this.keys[player].has(key))this.gm.simulateInput(player,key,1);this.keys[player]=keys;}
- release(){for(const r of Object.keys(this.inputs))this.inputs[r]=input();this.assist.jj=null;this.attackPulse={dad:0,jj:0};this.jumpPulse={dad:0,jj:0};if(this.ready){this.applyKeys(0,new Set());this.applyKeys(1,new Set());}}
+ release(){
+  this.autopilot?.reset();this.releaseDad();
+  this.inputs.jj=input();this.inputs.michelle=input();this.assist.jj=null;
+  this.attackPulse.jj=this.jumpPulse.jj=0;
+  if(this.ready)this.applyKeys(1,new Set());
+ }
  pause(value){if(!value&&this.questions.round)return;this.release();this.paused=value;this.gm?.toggleMainLoop(value?0:1);}
  step(seconds){
   if(!this.ready)return;this.questions.step(Math.min(.05,Math.max(0,seconds)));if(!this.paused&&!this.resetting)this.bosses.sync(this.ram);this.world=readWorld(this.ram);if(this.paused||this.resetting)return;
@@ -365,6 +394,15 @@ export class NativeEngine{
   this.effects=this.effects.filter(f=>(f.level===undefined||f.level===w.level)&&(f.left-=dt)>0);
   for(const role of ['dad','jj']){
    this.cooldowns[role]=Math.max(0,this.cooldowns[role]-dt);this.attackPulse[role]=Math.max(0,this.attackPulse[role]-dt);this.jumpPulse[role]=Math.max(0,this.jumpPulse[role]-dt);
+   if(role==='dad'&&this.autopilot){
+    const command=this.autopilot.step(this,dt);
+    if(w.dad.dead||!w.dad.type){this.releaseDad();continue;}
+    if(command){
+     const {x,y,attack,action}=command;
+     this.inputs.dad={x,y,attack,at:performance.now()};
+     if(action)this.action('dad',action,true);
+    }
+   }
    const data=!this.isShielded(role)&&performance.now()-this.inputs[role].at<700?this.inputs[role]:input();
    if(data.attack)this.beginAttack(role,true);let {x,y}=data;
    if(role==='jj'&&this.assist.jj){const a=this.assist.jj;x=a.x;y=a.y;a.left-=dt;if(a.left<=0){this.assist.jj=null;this.attackPulse.jj=.12;}}
