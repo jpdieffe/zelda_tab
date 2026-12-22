@@ -21,6 +21,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const input=()=>({x:0,y:0,attack:false,at:0});
 const TYPES={dad:8,jj:2};
+const POWER_SECONDS=45;
 export class NativeEngine{
  autopilot=null;
  questions=new RampageQuestions();
@@ -184,7 +185,10 @@ export class NativeEngine{
   return targets;
  }
  get enemies(){return [...(this.world?.enemies||[]),...this.bonusEnemies];}
- ridingPretzel(role){return this.connected[role]&&this.pretzel.riders.has(role)&&!this.isAnimal(role)&&!this.isGiant(role);}
+ ridingPretzel(role){
+  return this.connected[role]&&(this.weapon(role)===TURTLE_WEAPONS.pretzel||
+   this.pretzel.riders.has(role)&&!this.isAnimal(role)&&!this.isGiant(role));
+ }
  nearest(p){return this.enemies.reduce((best,e)=>!best||distance(p,e)<distance(p,best)?e:best,null);}
  isGiant(role){return giantTurtle(this.powers,this.animalForms,role);}
  weapon(role){return this.powers[role]&&TURTLE_WEAPONS[this.animalForms[role]];}
@@ -272,8 +276,7 @@ export class NativeEngine{
  equipPower(child,reward){
   this.animalCombat.cancel(child);this.weapons.cancel(child);
   this.animalForms[child]=reward;
-  // The two challenge rewards are active until their own victory condition.
-  this.powers[child]=reward==='pinkHeart'?this.heartWave.remaining:reward==='pretzel'?1:45;
+  this.powers[child]=reward==='pinkHeart'?this.heartWave.remaining:POWER_SECONDS;
   this.powerCooldowns[child]=this.meleeCooldowns[child]=this.attackAnimations[child]=0;
   this.animalAttacks[child]=null;
   if(child==='michelle')Object.assign(this.michelle,{attack:0,cooldown:0,dx:0,dy:0});
@@ -325,7 +328,10 @@ export class NativeEngine{
    const animation=this.animalAttacks[role];if(animation){animation.elapsed+=dt;if(animation.elapsed>=animation.duration||animation.level!==this.world.level||!this.powers[role])this.animalAttacks[role]=null;}
    const motion=this.animalMotion[role],data=this.inputs[role];motion.moving=!!(this.connected[role]&&performance.now()-data.at<700&&Math.hypot(data.x,data.y)>.1);if(motion.moving&&!this.animalAttacks[role])motion.walk+=dt;
    if(!this.powers[role])continue;
-   if(this.animalForms[role]!=='pretzel')this.powers[role]=this.animalForms[role]==='pinkHeart'?this.heartWave.remaining:Math.max(0,this.powers[role]-dt);
+   // The fight is free. Its riders start spending their time when Bad Pretzel falls.
+   const id=this.animalForms[role];
+   if(id==='pinkHeart')this.powers[role]=this.heartWave.remaining;
+   else if(id!=='pretzel'||!this.pretzel.riders.has(role))this.powers[role]=Math.max(0,this.powers[role]-dt);
    if(!this.powers[role]){
     this.animalAttacks[role]=null;this.animalCombat.cancel(role);this.weapons.cancel(role);
     this.meleeCooldowns[role]=this.powerCooldowns[role]=0;
@@ -432,9 +438,9 @@ export class NativeEngine{
   this.inventory.driver?.step(this,dt);
   const winners=this.pretzel.step(dt,w,players,hurt);
   if(winners){
-   this.finishChallenge('pretzel',winners);
    this.inventory.collectPretzel(this);
-   this.say('Bad Pretzel defeated! Dad can play as Bad Pretzel!',5);
+   const bonus=[...winners].some(role=>this.ridingPretzel(role))?` Keep riding for ${POWER_SECONDS}s!`:'';
+   this.say(`Bad Pretzel defeated!${bonus} Dad unlocked Bad Pretzel!`,5);
   }
   if(this.gm.getState)this.inventory.observe(this);
   this.captureEnemies();
@@ -476,7 +482,7 @@ export class NativeEngine{
     c.fillRect(p.x*2-width/2,labelY,width,16);c.fillStyle=combo===5?'#ffdf47':color;c.fillText(name,p.x*2,labelY+12);
    }
    c.fillStyle='#101423';c.fillRect(0,0,512,64);c.textAlign='left';
-   for(const [i,role]of this.players.entries()){const p=role==='michelle'?this.michelle:w[role],max=role==='dad'?48:role==='jj'?80:64,color=role==='dad'?'#f77171':role==='jj'?'#75b9ff':'#cd9cf7',x=8+i*170;c.fillStyle=color;c.font='bold 12px monospace';c.fillText(role==='dad'?(this.inventory.driver?'DAD · BOSS':'DAD · RAPH'):role==='jj'?'JJ · LEO':'MICHELLE · DON',x,15);c.fillStyle='#394253';c.fillRect(x,23,150,8);c.fillStyle=color;c.fillRect(x,23,150*clamp(p.hp/max,0,1),8);c.font='10px monospace';c.fillText(this.powers[role]?this.animalForms[role]==='pretzel'?'PRETZEL RIDE':this.animalForms[role]==='pinkHeart'?'PINK HEART':`${(this.weapon(role)||animalFor(this.animalForms[role])).name.toUpperCase()} ${Math.ceil(this.powers[role])}s`:role==='dad'?(this.inventory.driver?this.inventory.selectedName:`LIVES ${word(this.ram,0x1aa0)+1}`):'INFINITE LIVES',x,46);}
+   for(const [i,role]of this.players.entries()){const p=role==='michelle'?this.michelle:w[role],max=role==='dad'?48:role==='jj'?80:64,color=role==='dad'?'#f77171':role==='jj'?'#75b9ff':'#cd9cf7',x=8+i*170;c.fillStyle=color;c.font='bold 12px monospace';c.fillText(role==='dad'?(this.inventory.driver?'DAD · BOSS':'DAD · RAPH'):role==='jj'?'JJ · LEO':'MICHELLE · DON',x,15);c.fillStyle='#394253';c.fillRect(x,23,150,8);c.fillStyle=color;c.fillRect(x,23,150*clamp(p.hp/max,0,1),8);c.font='10px monospace';c.fillText(this.powers[role]?this.animalForms[role]==='pretzel'&&this.pretzel.riders.has(role)?'PRETZEL RIDE':this.animalForms[role]==='pinkHeart'?'PINK HEART':`${(this.weapon(role)||animalFor(this.animalForms[role])).name.toUpperCase()} ${Math.ceil(this.powers[role])}s`:role==='dad'?(this.inventory.driver?this.inventory.selectedName:`LIVES ${word(this.ram,0x1aa0)+1}`):'INFINITE LIVES',x,46);}
    for(const f of this.effects){c.fillStyle=f.type==='hit'?'#fff1a5':f.type==='heal'?'#ffa8c7':'#dbaaff';c.font='bold 25px monospace';c.textAlign='center';if(f.type==='hit')c.fillText('✦',f.x*2,f.y*2);else for(const p of actors)c.fillText(f.type==='heal'?'♥':'✦',p.x*2,p.y*2-100-(1-f.left)*30);}
   }
   const heart=this.heartWave.remaining,skull=this.ambush.remaining;
@@ -494,7 +500,7 @@ export class NativeEngine{
   if(this.noticeLeft){c.fillStyle='#091524dd';c.fillRect(0,422,512,26);c.font='12px monospace';c.textAlign='center';c.fillStyle='#f4eabb';c.fillText(this.notice,256,439);}
   if(this.paused){c.fillStyle='#07131cd9';c.fillRect(55,170,402,82);c.textAlign='center';c.fillStyle='#e8edb2';c.font='bold 24px monospace';c.fillText('PAUSED',256,206);c.font='12px monospace';c.fillText('Dad: tap Resume',256,232);}
  }
- snapshot(){return {inventory:this.inventory.snapshot(),ready:this.ready,paused:this.paused,active:!!this.world?.active,level:this.world?.level||0,healCooldown:this.healCooldown,transformCooldown:this.transformCooldown,disguise:this.disguise?this.forms[this.disguise]?.name:null,notice:this.notice,noticeLeft:this.noticeLeft,dadDead:!!this.world?.dad.dead,rewardChoice:this.rewardChoice,ambushRemaining:this.ambush.remaining,heartRemaining:this.heartWave.remaining,pretzelHP:this.pretzel.boss?.hp||0,powers:{...this.powers},animalForms:{...this.animalForms},powerCooldowns:{...this.powerCooldowns},meleeCooldowns:{...this.meleeCooldowns},shields:Object.fromEntries(Object.keys(this.shields).map(role=>[role,this.isShielded(role)?this.shields[role]:0])),shieldCooldowns:{...this.shieldCooldowns},question:this.questions.snapshot(),children:{...this.connected}};}
+ snapshot(){return {inventory:this.inventory.snapshot(),ready:this.ready,paused:this.paused,active:!!this.world?.active,level:this.world?.level||0,healCooldown:this.healCooldown,transformCooldown:this.transformCooldown,disguise:this.disguise?this.forms[this.disguise]?.name:null,notice:this.notice,noticeLeft:this.noticeLeft,dadDead:!!this.world?.dad.dead,rewardChoice:this.rewardChoice,ambushRemaining:this.ambush.remaining,heartRemaining:this.heartWave.remaining,pretzelHP:this.pretzel.boss?.hp||0,pretzelRiders:[...this.pretzel.riders],powers:{...this.powers},animalForms:{...this.animalForms},powerCooldowns:{...this.powerCooldowns},meleeCooldowns:{...this.meleeCooldowns},shields:Object.fromEntries(Object.keys(this.shields).map(role=>[role,this.isShielded(role)?this.shields[role]:0])),shieldCooldowns:{...this.shieldCooldowns},question:this.questions.snapshot(),children:{...this.connected}};}
  save(){if(!this.ready||!this.world?.active||this.world.dad.dead)throw Error('Wait until Dad is safely playing before saving.');return {version:2,rom:ROM_SHA256,state:this.gm.getState(),date:Date.now(),level:this.world.level,family:{pretzel:this.pretzel.save(),heart:this.heartWave.remaining?{level:this.heartWave.level,units:this.heartWave.units.map(u=>({...u})),winners:[...this.heartWinners]}:null,ambush:{level:this.ambush.level,units:this.ambush.units.map(u=>({...u}))},bosses:this.bosses.save(),shieldCooldowns:{...this.shieldCooldowns},dadLivesGranted:true,rewardChoice:this.rewardChoice,animalForms:{...this.animalForms},forms:Object.fromEntries(Object.entries(this.forms).filter(([,f])=>f.dynamic||f.savedImage).map(([k,f])=>[k,f.savedImage||f.frames[0].toDataURL('image/png')])),disguise:this.disguise,michelle:{x:this.michelle.x,y:this.michelle.y,hp:this.michelle.hp}}};}
  stop(){this.inventory.stop();this.release();this.gm?.toggleMainLoop(0);this.ready=false;}
 }

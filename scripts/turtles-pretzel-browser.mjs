@@ -48,8 +48,14 @@ try{
   window.fire=setInterval(()=>{if(e.pretzel.boss)e.input('michelle',{x:0,y:0,attack:true});},60);
  });
  await p.waitForFunction(()=>__turtles.engine.inventory.items.has('pretzel'),null,{timeout:35000});
- await p.evaluate(()=>clearInterval(window.fire));await shot('win');
- assert.deepEqual(await p.evaluate(()=>{const e=__turtles.engine;return [e.pretzel.boss,e.ridingPretzel('michelle'),e.powers.michelle,e.weapons.shots.length];}),[null,false,0,0]);
+ await p.evaluate(()=>{clearInterval(window.fire);__turtles.engine.input('michelle',{x:0,y:0,attack:false});});
+ await shot('win');
+ await p.waitForFunction(()=>__turtles.engine.powers.michelle<44&&!__turtles.engine.meleeCooldowns.michelle);
+ assert.deepEqual(await p.evaluate(()=>{
+  const e=__turtles.engine;
+  return [e.pretzel.boss,e.ridingPretzel('michelle'),e.powers.michelle>40,e.action('michelle','attack'),e.weapons.shots.at(-1)?.id];
+ }),[null,true,true,true,'pretzel']);
+ console.log('PASS Pretzel Ride counts down and can still toss after victory');
  await p.locator('#save').click();await p.waitForTimeout(500);await p.reload();await ready();
  await p.locator('#boss-inventory').click();await p.locator('#boss-options button').filter({hasText:'Bad Pretzel'}).click();
  await p.waitForFunction(()=>__turtles.engine.inventory.driver?.item.type==='pretzel'&&!__turtles.engine.paused);

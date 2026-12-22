@@ -117,8 +117,14 @@ try{
  await Promise.all([jj.keyboard.down('Space'),michelle.keyboard.down('Space')]);
  await dad.waitForFunction(()=>__turtles.engine.inventory.items.has('pretzel'),null,{timeout:25000});
  await Promise.all([jj.keyboard.up('Space'),michelle.keyboard.up('Space')]);
- assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
- console.log('PASS both kids ride and beat one Bad Pretzel together using yellow');
+ for(const p of [jj,michelle]){
+  await p.waitForFunction(()=>/^PRETZEL RIDE · \d+s$/.test(document.querySelector('#power-status').textContent));
+  assert.equal(await p.locator('#attack small').textContent(),'TOSS');
+  assert.ok(!(await p.locator('#hint').textContent()).includes('red lane'));
+ }
+ await dad.evaluate(()=>{const e=__turtles.engine;e.powers.jj=e.powers.michelle=.1;});
+ for(const p of [jj,michelle])await p.waitForFunction(()=>document.querySelector('#attack small').textContent==='ATTACK');
+ console.log('PASS both kids keep tossing after Bad Pretzel until their ride timers expire');
  await spinFor('pinkHeart','pinkHeart');
  assert.equal(await dad.evaluate(()=>__turtles.engine.heartWave.units.length),100);
  for(const p of [jj,michelle]){

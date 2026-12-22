@@ -197,10 +197,27 @@ test('a solo rider can beat the boss with yellow and unlock it for Dad without u
   const boss=e.pretzel.boss;
   for(let i=0;i<600&&e.pretzel.boss;i++){e.input(role,{x:0,y:0,attack:true});e.step(.05);}
   assert.equal(boss.hp,0);assert.equal(e.pretzel.boss,null);assert.equal(e.pretzel.shards.length,0);
-  assert.ok(!e.ridingPretzel(role)&&!e.weapon(role));assert.equal(e.weapons.shots.length,0);assert.ok(e.action(role,'attack'));
+  assert.ok(e.ridingPretzel(role));assert.equal(e.weapon(role).name,'Pretzel Ride');
+  assert.equal(e.powers[role],45);assert.equal(e.snapshot().pretzelHP,0);
   assert.equal(e.hitEnemy(boss,boss,4),false);assert.deepEqual(r.slice(0x8d0,0xcc0),before);
   assert.deepEqual(e.inventory.snapshot().items,[{name:'Bad Pretzel',type:'pretzel'}]);
+  e.input(role,{x:0,y:0,attack:false});advance(e,2);
+  const foe=enemy(r,0x8d0,140);e.world=readWorld(r);
+  assert.ok(e.action(role,'attack'));assert.equal(e.weapons.shots[0].id,'pretzel');
+  advance(e,1);assert.equal(word(r,foe.slot+0x56),12);
+  e.pause(true);const remaining=e.powers[role];advance(e,5);assert.equal(e.powers[role],remaining);
+  e.pause(false);advance(e,41.9);assert.ok(e.ridingPretzel(role));
+  assert.ok(e.action(role,'attack'));advance(e,.2);
+  assert.ok(!e.ridingPretzel(role)&&!e.weapon(role));assert.equal(e.weapons.shots.length,0);assert.ok(e.action(role,'attack'));
  }
+});
+test('both riders get a full ride after a long fight and a new boss only pauses its own rider’s timer',()=>{
+ const {e}=setup();e.startQuestions();answers(e.questions);spin(e,'pretzel');spin(e,'pretzel');
+ advance(e,46);const boss=e.pretzel.boss;boss.hp=1;e.hitEnemy(boss,boss,12);e.step(.02);
+ assert.deepEqual(e.powers,{jj:45,michelle:45});assert.ok(e.children.every(role=>e.ridingPretzel(role)));
+ advance(e,2);e.startQuestions();answers(e.questions);spin(e,'heal');spin(e,'pretzel');
+ advance(e,44);assert.ok(!e.ridingPretzel('jj'));assert.ok(e.ridingPretzel('michelle'));
+ assert.equal(e.powers.michelle,45);assert.ok(e.pretzel.boss);
 });
 test('the ride and damaged boss survive pause, reconnect, stage changes and saves with no expired attacks',async()=>{
  const {e,r}=setup();e.startQuestions();answers(e.questions);spin(e,'pretzel');spin(e,'ambush');
@@ -224,7 +241,10 @@ test('the boss takes team hits and a pretzel win cannot reset a Pink Heart chall
  Object.assign(e.michelle,{x:120,y:boss.y});assert.ok(e.action('michelle','attack'));advance(e,.55);
  assert.ok(boss.hp<=PRETZEL_HP-24,'a teammate can hit it with Stomp Laser');
  boss.hp=1;assert.ok(e.hitEnemy(boss,boss,12));e.step(.02);
- assert.equal(e.weapon('jj').name,'Pink Heart');assert.equal(e.heartWave.remaining,100);assert.ok(!e.ridingPretzel('jj'));
+ assert.equal(e.weapon('jj').name,'Pretzel Ride');assert.equal(e.heartWave.remaining,100);
+ const wave=e.heartWave.units;advance(e,45.1);
+ assert.equal(e.heartWave.units,wave);assert.ok(e.heartWave.remaining>0);
+ assert.equal(e.weapon('jj').name,'Pink Heart');assert.equal(e.powers.jj,e.heartWave.remaining);assert.ok(!e.ridingPretzel('jj'));
 });
 test('Pink Heart heals everyone once after both spins and the winners share one challenge',()=>{
  const {e,r}=setup();put(r,0x44a,5);put(r,0x4ba,8);e.michelle.hp=3;e.world=readWorld(r);
