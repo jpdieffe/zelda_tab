@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#12112b">
   <title>Little Fighter 2 · Family Arcade</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=quickstart-1">
   <script defer src="../vendor/peerjs.min.js"></script>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=quickstart-1"></script>
 </head>
 <body>
   <main id="lobby">
@@ -42,11 +42,10 @@
       <p>Dad opens the game on his computer. Join on the same Wi-Fi with his two-letter code.</p>
     </section>
     <section id="host" hidden>
-      <h2>Dad’s computer</h2>
-      <p id="file-info">Choose your original LF2 v2.0a installer once. It stays in this browser and is read as game data. You don’t need to run it.</p>
-      <input type="file" id="file" accept=".exe" hidden>
-      <button class="go" id="load">Choose LF2_v2.0a.exe</button>
-      <a id="source" href="https://lf2.net/download_lf2_en.html" target="_blank" rel="noopener noreferrer">Get the original game</a>
+      <h2>Dad’s game</h2>
+      <progress id="progress" aria-label="Loading Little Fighter 2"></progress>
+      <p id="amount"></p>
+      <button class="go" id="retry" hidden>Try again</button>
     </section>
     <form id="join" hidden>
       <h2>Join as <span id="who"></span></h2>

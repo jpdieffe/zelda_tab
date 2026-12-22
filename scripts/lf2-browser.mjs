@@ -14,7 +14,17 @@ try{
   const dad=await browser.newPage({viewport:{width:1170,height:790}})
   const jj=await browser.newPage({viewport:{width:1024,height:710},hasTouch:true})
   const michelle=await browser.newPage({viewport:{width:851,height:393},hasTouch:true})
-  for(const p of [dad,jj,michelle])p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
+  const online=process.argv.includes('--online')
+  const downloads=[]
+  for(const p of [dad,jj,michelle]){
+    p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
+    p.on('filechooser',()=>errors.push('Unexpected file picker'))
+    p.on('download',()=>errors.push('Unexpected browser download prompt'))
+    p.on('request',req=>{
+      if(req.url().startsWith('https://archive.org/download/'))downloads.push(p===dad?'dad':'guest')
+    })
+  }
+  if(!online)await dad.route('https://archive.org/download/**',route=>route.fulfill({path:installer,contentType:'application/octet-stream'}))
   dad.on('console',m=>{if(/failed|error|\.lua:|unknown/i.test(m.text()))console.log(m.text().slice(0,300))})
   // Observe only the disposable browser's player, without adding diagnostics to live games.
   await dad.route('**/family/seats.lua',async route=>{
@@ -60,9 +70,9 @@ try{
     return filter`
     await route.fulfill({response,body:source+test})
   })
-  await dad.goto(url)
-  await dad.locator('[data-seat=dad]').click()
-  await dad.locator('#file').setInputFiles(installer)
+  await dad.goto(url+'?role=dad')
+  assert.equal(await dad.locator('input[type=file]').count(),0)
+  await dad.locator('#canvas').waitFor({state:'visible',timeout:190000})
   const state=()=>dad.evaluate(()=>JSON.parse(localStorage.getItem('openlf2-config')||'{}').probe)
   const wait=async expected=>{
     try{
@@ -74,6 +84,16 @@ try{
   }
   await wait({active:'title'})
   await dad.locator('#room').filter({hasText:/Code [A-Z]{2}/}).waitFor()
+  assert.deepEqual(downloads,['dad'])
+  console.log('PASS direct play on first visit',online?'online':'with local fixture')
+  // The ordinary Dad button must work from the saved copy with the download blocked.
+  await dad.route('https://archive.org/download/**',route=>route.abort())
+  await dad.goto(url)
+  await dad.locator('[data-seat=dad]').click()
+  await dad.locator('#room').filter({hasText:/Code [A-Z]{2}/}).waitFor()
+  await wait({active:'title'})
+  assert.deepEqual(downloads,['dad'])
+  console.log('PASS instant replay from browser storage')
   const code=(await dad.locator('#room').innerText()).slice(-2)
   for(const [p,role] of [[jj,'jj'],[michelle,'michelle']]){
     await p.goto(url+'?role='+role)
@@ -135,6 +155,7 @@ try{
   }
   await jj.locator('#leave').click()
   await dad.waitForFunction(()=>document.getElementById('status').textContent==='Michelle connected')
+  assert.deepEqual(downloads,['dad'])
   assert.deepEqual(errors,[])
   console.log('PASS family impact filter, simultaneous movement and disconnect')
 }finally{await browser.close();server.close()}

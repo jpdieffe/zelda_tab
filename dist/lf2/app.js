@@ -1,12 +1,12 @@
 import {Connection,roomCode,normalizeCode,validCode} from '../turtles/network.js?lf2=1'
 import {remoteKeys,sendKey,touchPad} from './input.js'
-import {verify,localGame,start} from './player.js'
+import {gameBytes,start} from './player.js?v=quickstart-1'
 
 const $ = id=>document.getElementById(id)
 const query = new URLSearchParams(location.search)
 const names = {dad:'Dad',jj:'JJ',michelle:'Michelle'}
 const desktop = location.hostname==='127.0.0.1' && query.has('desktop')
-let role, link, pad, stored, stream, wake
+let role, link, pad, loading, stream, wake
 const keys = new Map()
 const status = text=>{$('status').textContent = $('message').textContent = text}
 const room = code=>{$('room').textContent='Code '+code}
@@ -20,6 +20,7 @@ function reset(){
   for(const seat of keys.values())seat.clear()
 }
 function leave(){
+  loading?.abort()
   reset()
   pad?.stop()
   link?.close()
@@ -27,13 +28,15 @@ function leave(){
   wake?.release()
 }
 function choose(seat){
+  loading?.abort()
   role = seat
   $('choose').hidden = !!role
   $('back').hidden = !role
   $('host').hidden = role!=='dad'
   $('join').hidden = !role || role==='dad'
   $('message').textContent = ''
-  if(role && role!=='dad'){
+  if(role==='dad')launch()
+  else if(role){
     $('who').textContent = names[role]
     $('code').value = normalizeCode(query.get('code'))
     $('code').focus()
@@ -96,12 +99,27 @@ function connect(code){
   link.start()
 }
 
-async function launch(file,remember=false){
-  $('load').disabled = $('back').disabled = true
-  status('Checking Little Fighter 2…')
+async function launch(){
+  const controller = loading = new AbortController()
+  const {signal} = controller
+  const bar = $('progress')
+  bar.hidden = false
+  bar.removeAttribute('value')
+  $('amount').textContent = ''
+  $('retry').hidden = true
+  status('Getting Little Fighter 2 ready…')
+  const timer = setTimeout(()=>controller.abort('timeout'),180000)
   try{
-    const bytes = await verify(file)
-    if(remember)await localGame(file).catch(()=>{})
+    const bytes = await gameBytes({desktop,signal,progress(loaded,total){
+      if(signal.aborted)return
+      if(!loaded)status('Loading the game for the first time on this computer…')
+      bar.max = total
+      bar.value = loaded
+      $('amount').textContent = (loaded/1e6).toFixed(1)+' of '+(total/1e6).toFixed(1)+' MB'
+      if(loaded===total)status('Checking game data…')
+    }})
+    signal.throwIfAborted()
+    clearTimeout(timer)
     play()
     status('Opening the game…')
     const canvas = $('canvas')
@@ -116,15 +134,19 @@ async function launch(file,remember=false){
     for(const seat of ['jj','michelle'])keys.set(seat,remoteKeys(seat,(key,down)=>sendKey(canvas,key,down)))
     connect(roomCode())
   }catch(error){
-    status(error.message)
-    $('load').disabled = $('back').disabled = false
-    $('file').value = ''
+    if(signal.aborted && signal.reason!=='timeout')return
+    status(signal.aborted?'The game took too long to load. Please try again.':error.message)
+    bar.hidden = true
+    $('amount').textContent = ''
+    $('retry').hidden = false
+  }finally{
+    clearTimeout(timer)
+    if(loading===controller)loading = null
   }
 }
 
 document.querySelectorAll('[data-seat]').forEach(b=>b.onclick=()=>choose(b.dataset.seat))
-$('load').onclick = ()=>stored?launch(stored):$('file').click()
-$('file').onchange = ()=>{if($('file').files[0])launch($('file').files[0],true)}
+$('retry').onclick = ()=>launch()
 $('join').onsubmit = event=>{
   event.preventDefault()
   const code = normalizeCode($('code').value)
@@ -160,22 +182,8 @@ addEventListener('blur',reset)
 addEventListener('pagehide',leave)
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 document.addEventListener('visibilitychange',()=>document.hidden?reset():awake())
-if(Object.hasOwn(names,query.get('role')))choose(query.get('role'))
-
 if(desktop){
   $('all').href='https://jpdieffe.github.io/zelda_tab/'
   setInterval(()=>fetch('./alive',{cache:'no-store'}).catch(()=>{}),20000)
   choose('dad')
-  try{
-    const response = await fetch('./local-game',{cache:'no-store'})
-    if(!response.ok)throw Error('Choose LF2_v2.0a.exe from your Little Fighter 2 folder.')
-    await launch(await response.blob())
-  }catch(error){status(error.message)}
-}else if(!role || role==='dad'){
-  stored = await localGame().catch(()=>null)
-  if(stored){
-    $('file-info').textContent='Little Fighter 2 is ready on this computer. Start a game to get a pairing code.'
-    $('source').hidden=true
-    $('load').textContent='Start game →'
-  }
-}
+}else if(Object.hasOwn(names,query.get('role')))choose(query.get('role'))

@@ -8,15 +8,15 @@ Hosted on GitHub Pages. No ChatGPT account or login is required.
 
 ## Little Fighter 2 on Dad’s computer
 
-Open [Little Fighter 2](https://jpdieffe.github.io/zelda_tab/lf2/) in desktop Chrome or Edge and choose **Dad**. On the first visit, select the original [LF2_v2.0a.exe from lf2.net](https://lf2.net/download_lf2_en.html). The player checks its SHA-256 and reads the file as data. It stays in that browser’s IndexedDB if storage is available. The site does not include the game installer or send it to the other devices.
+Open [Dad’s direct play link](https://jpdieffe.github.io/zelda_tab/lf2/?role=dad) in desktop Chrome or Edge. The game starts automatically. The first visit downloads about 30 MB from the [same source as OpenLF2’s browser player](https://github.com/OpenLF2/OpenLF2/blob/v1.2.1/dist/web/installer-store.js). The game checks the size and SHA-256 digest before reading the data and saving it locally in IndexedDB. Later visits reuse the verified copy when browser storage is available. There is no file selection, upload or Windows installation.
 
-JJ and Michelle open the same link on their devices, choose their names and enter Dad’s two-letter code. Each receives a live view of just the game. Sound is optional. Keep the host tab open. The room codes are separate from Turtles.
+[JJ](https://jpdieffe.github.io/zelda_tab/lf2/?role=jj) and [Michelle](https://jpdieffe.github.io/zelda_tab/lf2/?role=michelle) can open their own links and enter Dad’s two-letter code. Everyone can also use the [player selection page](https://jpdieffe.github.io/zelda_tab/lf2/). Each child receives a live view of just the game. Sound is optional. Keep the host tab open. The room codes are separate from Turtles.
 
 Dad uses the arrow keys to move, Space to attack or confirm, J to jump or go back, K to defend and F1 to pause during a match. For co-op, press Space on **Stage Mode**. Each player presses Attack to join, picks a fighter with left and right, then presses Attack to confirm. Once everyone is ready, choose zero computer teammates and **Fight!**.
 
 The unmodified [OpenLF2 Web 1.2.1 player](https://github.com/OpenLF2/OpenLF2/releases/tag/v1.2.1) and its notices live in `dist/lf2/player/`. See the [player source and build instructions](https://github.com/OpenLF2/OpenLF2/tree/v1.2.1) and [third-party notices](dist/lf2/player/licenses/THIRD-PARTY-NOTICES.md). The family mod in `dist/lf2/family/` sets the three seats, selects co-op by default, replaces sharp-hit blood with normal flashes and suppresses the low-health face mark. The mod leaves damage and health bars intact.
 
-Run `npm test` for the input and player checks. The optional three-browser test `node scripts/lf2-browser.mjs` uses the local installer at `../Little Fighter 2/LF2_v2.0a.exe`, Chrome and the PeerJS pairing service. It exercises the display filter, both touch controllers and a co-op match.
+Run `npm test` for the input and player checks. The three-browser test `node scripts/lf2-browser.mjs --online` checks the automatic download, cached replay, display filter, touch controllers and a co-op match. Omit `--online` to use the local copy at `../Little Fighter 2/LF2_v2.0a.exe` as the test download. Both modes use Chrome and the PeerJS pairing service.
 
 ## Original Turtles in Time, family edition
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {remoteKeys} from '../dist/lf2/input.js'
-import {verify} from '../dist/lf2/player.js'
+import {gameBytes,verify} from '../dist/lf2/player.js'
 import {Connection} from '../dist/turtles/network.js'
 
 test('LF2 room codes do not collide with the Turtles room of the same name',()=>{
@@ -41,7 +41,33 @@ test('LF2 registers short taps and stops movement after a missing release',t=>{
   assert.deepEqual(events.at(-1),['H',false])
 })
 
-test('the player rejects a renamed or damaged installer before it starts',async()=>{
+test('Dad can start directly without a file picker or upload',async t=>{
+  const html=readFileSync(new URL('../dist/lf2/index.html',import.meta.url),'utf8')
+  assert.doesNotMatch(html,/type=["']?file|choose.*\.exe/i)
+  const progress=[]
+  const request=t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    assert.equal(new URL(url).hostname,'archive.org')
+    assert.equal(opts.credentials,'omit')
+    assert.equal(opts.method??'GET','GET')
+    assert.equal(opts.body,undefined)
+    return new Response(new Uint8Array(101))
+  })
+  await assert.rejects(gameBytes({progress:(size,total)=>progress.push([size,total])}),/incomplete/)
+  assert.equal(request.mock.callCount(),1)
+  assert.deepEqual(progress,[[0,29586263],[101,29586263]])
+})
+
+test('switching players cancels startup and unavailable downloads can be retried',async t=>{
+  const fetch=t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:503}))
+  const controller=new AbortController()
+  controller.abort()
+  await assert.rejects(gameBytes({signal:controller.signal}),{name:'AbortError'})
+  assert.equal(fetch.mock.callCount(),0)
+  await assert.rejects(gameBytes(),/try again/)
+  assert.equal(fetch.mock.callCount(),1)
+})
+
+test('the player rejects incomplete or damaged game data before it starts',async()=>{
   await assert.rejects(verify(new Blob(['wrong'])),/original/)
   await assert.rejects(verify(new Blob([new Uint8Array(29586263)])),/did not match/)
 })

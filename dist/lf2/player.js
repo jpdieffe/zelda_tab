@@ -1,24 +1,25 @@
-// Use the stock OpenLF2 1.2.1 browser player with a local installer.
-// Share only the canvas and game audio with the paired controllers.
-const supported = new Map([
-  [29586263, '540c485547e234b0d09595f54d067aafd7176092c308aca61868f3cbc03030e1'],
-])
+// Same game data URL, size and digest used by OpenLF2 1.2.1's web player.
+// https://github.com/OpenLF2/OpenLF2/blob/v1.2.1/dist/web/installer-store.js
+const gameURL = 'https://archive.org/download/little-fighter-2_202404/Little%20Fighter%202.rar/Little%20Fighter%202%2FLF2Setup.exe'
+const gameSize = 29586263
+const gameHash = '540c485547e234b0d09595f54d067aafd7176092c308aca61868f3cbc03030e1'
 
 export async function verify(file){
-  if(!supported.has(file.size)) throw Error('Choose the original LF2_v2.0a.exe from lf2.net.')
+  if(file.size!==gameSize)throw Error('The original game download was incomplete. Please try again.')
   const bytes = new Uint8Array(await file.arrayBuffer())
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
-  if(Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==supported.get(file.size))
-    throw Error('The file did not match the original game. Choose LF2_v2.0a.exe from lf2.net.')
+  if(Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==gameHash)
+    throw Error('The download did not match the original game. Please try again.')
   return bytes
 }
 
-export async function localGame(file){
+async function localGame(file){
   const db = await new Promise((resolve,reject)=>{
     const req = indexedDB.open('family-lf2',1)
     req.onupgradeneeded = ()=>req.result.createObjectStore('local')
     req.onsuccess = ()=>resolve(req.result)
     req.onerror = ()=>reject(req.error)
+    req.onblocked = ()=>reject(Error('Browser storage is busy.'))
   })
   try {
     return await new Promise((resolve,reject)=>{
@@ -29,6 +30,54 @@ export async function localGame(file){
       tx.onabort = ()=>reject(tx.error)
     })
   } finally { db.close() }
+}
+
+async function downloadGame(signal,progress){
+  progress(0,gameSize)
+  const response = await fetch(gameURL,{signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'})
+  if(!response.ok || !response.body)throw Error('Game download unavailable')
+  const reader = response.body.getReader()
+  const parts = []
+  let received = 0
+  while(true){
+    const {done,value} = await reader.read()
+    if(done)break
+    received += value.byteLength
+    if(received>gameSize){
+      await reader.cancel()
+      throw Error('Unexpected game size')
+    }
+    parts.push(value)
+    progress(received,gameSize)
+  }
+  return new Blob(parts)
+}
+
+// Only the host reaches here. Reuse existing saves of the original game,
+// including copies stored by the old launcher. Private browsing can skip storage.
+export async function gameBytes({desktop=false,signal,progress=()=>{}}={}){
+  if(desktop){
+    try{
+      const response = await fetch('./local-game',{cache:'no-store',signal})
+      if(response.ok)return await verify(await response.blob())
+    }catch{signal?.throwIfAborted()}
+  }
+  const saved = await localGame().catch(()=>null)
+  if(saved){
+    try{return await verify(saved)}catch{} // Replace an incomplete or stale copy.
+  }
+  signal?.throwIfAborted()
+  let game
+  try{
+    game = await downloadGame(signal,progress)
+  }catch{
+    signal?.throwIfAborted()
+    throw Error('Couldn’t load Little Fighter 2. Check your connection and try again.')
+  }
+  const bytes = await verify(game)
+  signal?.throwIfAborted()
+  await localGame(game).catch(()=>{})
+  return bytes
 }
 
 function loadPlayer(canvas,fail){
