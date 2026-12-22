@@ -15,7 +15,7 @@ const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Le
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
 const releaseId=document.documentElement.dataset.release;
-for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Infinite lives · '+(releaseId?.slice(-6)||'preview');
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Dad’s health · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 for(const event of ['selectstart','contextmenu'])document.addEventListener(event,e=>{if(e.target.closest?.('button,.controls'))e.preventDefault();});
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
@@ -237,7 +237,7 @@ function ui(){
  }
  if(shielding)$('hint').textContent='Safe in your shell. Wait for the attack to pass!';
  else if(!power&&!boss&&!s?.question)$('hint').textContent=host?'Move right to bring the team. Shield / K blocks damage for 3s.':'Shield blocks damage for 3s. Recharges 10s after use.';
- if(pilot&&!shielding&&!s?.question&&!s?.paused)$('hint').textContent=pilot.manual?'You have control. Autopilot resumes when you stop.':'Use any play control to take over briefly.';
+ if(pilot&&!shielding&&!s?.question&&!s?.paused)$('hint').textContent=pilot.manual?'Manual control. Autopilot resumes when you stop.':'Health protected. Use any play control to take over.';
  $('cancel-questions').hidden=!host;
  const question=session.role&&!$('game').hidden&&s?.question&&(host||session.role==='jj'||s.question.role==='michelle')?s.question:null;
  if(question&&!quiz.question)release();

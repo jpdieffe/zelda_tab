@@ -15,34 +15,35 @@ try{
  await jj.goto(url+'&role=jj&code='+code);
  await jj.locator('#join-form button').tap();
  await jj.waitForFunction(()=>document.querySelector('video').videoWidth>0);
- // Load a previous save with no spares. Force a normal lethal collision,
- // then let the native game finish the knockout and respawn.
+ // Use a nearly depleted save. A single punch would cost Dad a life.
  await dad.evaluate(async()=>{
   // IndexedDB clones the emulator iframe's bytes into the host page.
   const e=__turtles.engine,save=structuredClone(e.save());
   const memory=await import(new URL('./native-memory.js',document.baseURI));
-  memory.put(memory.stateBlock(save.state,'RAM',131072),0x1aa0,0);
-  save.family.dadLivesGranted=true;
+  const r=memory.stateBlock(save.state,'RAM',131072);
+  memory.put(r,0x1aa0,3);memory.put(r,0x44a,1);memory.put(r,0x46e,0);
   await e.restore(save);
-  window.knockOut=()=>{
+  window.hitDad=()=>{
    const p=memory.readPlayer(e.ram,0x400);
-   if(p.dead)return true;
-   if(!e.world.active||e.paused||p.invulnerable||p.z)return false;
-   memory.put(e.ram,0x44a,1);
-   memory.queuePlayerHit(e.ram,0x400,{x:p.x+12},8);
-   return false;
+   return memory.queuePlayerHit(e.ram,0x400,{x:p.x+12},8);
   };
  });
- for(let i=0;i<2;i++){
-  await dad.waitForFunction(()=>__turtles.engine.world.active&&__turtles.engine.ram[0x1aa0]===24);
-  await dad.waitForFunction(()=>window.knockOut(),null,{polling:200,timeout:15000}).catch(async error=>{
-   console.log('Waiting for knockout',i,await dad.evaluate(()=>[__turtles.engine.paused,__turtles.engine.world.dad]));throw error;
-  });
-  await dad.waitForFunction(()=>__turtles.engine.world.dad.dead);
-  await dad.waitForFunction(()=>{const e=__turtles.engine;return e.world.active&&e.world.dad.hp>1&&e.ram[0x1aa0]===24;},null,{timeout:10000});
-  console.log('Respawned',i+1);
+ const health=()=>dad.evaluate(()=>[__turtles.engine.world.dad.hp,__turtles.engine.ram[0x1aa0]]);
+ assert.deepEqual(await health(),[1,3]);
+ await dad.locator('#autopilot').click();
+ await dad.waitForFunction(()=>__turtles.engine.keys[0].size>0);
+ for(let i=0;i<20;i++){
+  assert.equal(await dad.evaluate(()=>window.hitDad()),false);
+  await dad.waitForTimeout(60);
  }
- console.log('PASS Dad respawned twice from a last-life save');
+ assert.deepEqual(await health(),[1,3]);
+ await dad.keyboard.down('ArrowLeft');
+ await dad.waitForFunction(()=>__turtles.engine.autopilot.manual&&window.hitDad(),null,{polling:100,timeout:10000});
+ await dad.waitForFunction(()=>__turtles.engine.world.dad.dead,null,{timeout:6000});
+ await dad.keyboard.up('ArrowLeft');
+ await dad.locator('#autopilot').click();
+ await dad.waitForFunction(()=>{const e=__turtles.engine;return e.world.active&&e.world.dad.hp>1&&e.ram[0x1aa0]===2;},null,{timeout:10000});
+ console.log('PASS Dad kept 1 HP on Autopilot and spent a life after taking control');
  const choices=async p=>{
   const buttons=p.locator('.quiz-choice:enabled');
   await buttons.nth(2).waitFor({state:'visible'});

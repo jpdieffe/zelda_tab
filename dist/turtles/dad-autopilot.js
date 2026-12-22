@@ -61,7 +61,8 @@ export class DadAutopilot{
   return {target,close,count,obstacle};
  }
  step(e,dt){
-  if(this.manual>0){this.manual=Math.max(0,this.manual-dt);return null;}
+  this.manual=Math.max(0,this.manual-dt);
+  if(this.manual>0)return null;
   const w=e.world,p=w.dad;
   if(p.dead||!p.type||e.isShielded('dad')){
    this.reset();return idle;

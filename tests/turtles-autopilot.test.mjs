@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {NativeEngine} from '../dist/turtles/native-engine.js';
 import {NativeBossDriver} from '../dist/turtles/native-boss-driver.js';
-import {put,readWorld,stateBlock} from '../dist/turtles/native-memory.js';
+import {put,word,readWorld,stateBlock} from '../dist/turtles/native-memory.js';
 
 const start=new Uint8Array(readFileSync(new URL('../dist/turtles/assets/family-start.bin',import.meta.url)));
 function setup(){
@@ -36,6 +36,48 @@ test('Dad has a local, session-only toggle and can take control without releasin
  e.setAutopilot(false);
  assert.equal(e.keys[0].size,0);assert.ok(e.keys[1].has(6));
  advance(e,.5);assert.equal(e.keys[0].size,0);
+});
+
+test('Autopilot protects only Dad, preserves healing and hands health back to manual play',()=>{
+ const e=setup(),r=e.ram;
+ e.setAutopilot(false);e.connect('jj',true);
+ for(const a of [0x410,0x480,0x44e,0x4be,0x45a,0x4ca,0x4de])put(r,a,0);
+ put(r,0x1aa0,2);put(r,0x44a,13);e.step(.01);
+ const hit=role=>e.bossHurt({...e.world[role],role},{x:119});
+ e.setAutopilot(true);
+ assert.equal(hit('dad'),false);assert.equal(hit('jj'),true);
+ assert.equal(e.isShielded('dad'),false);assert.equal(e.shieldCooldowns.dad,0);
+ e.ambush.start(e.world,{count:1});
+ Object.assign(e.ambush.units[0],{x:105,y:180,delay:0});
+ advance(e,.05);
+ assert.equal(word(r,0x44e),0);assert.equal(word(r,0x44a),13);
+ put(r,0x44a,5);e.step(.01);assert.equal(e.world.dad.hp,13);
+ put(r,0x44a,0);e.step(.01);assert.equal(e.world.dad.hp,13);
+ e.healTeam();e.step(.01);put(r,0x44a,40);e.step(.01);
+ assert.equal(e.world.dad.hp,48);assert.equal(word(r,0x1aa0),2);
+ e.ambush.clear();e.input('dad',{x:1,y:0});
+ assert.equal(hit('dad'),true);
+ put(r,0x44e,0);put(r,0x44a,40);advance(e,.2);assert.equal(e.world.dad.hp,40);
+ e.input('dad',{x:0,y:0});advance(e,1.5);
+ assert.equal(hit('dad'),false);assert.equal(e.world.dad.hp,40);
+ e.setAutopilot(false);assert.equal(hit('dad'),true);
+ put(r,0x44a,32);put(r,0x1aa0,1);advance(e,.1);
+ assert.equal(e.world.dad.hp,32);assert.equal(word(r,0x1aa0),1);
+});
+
+test('extra protection leaves saves, native recovery and shield timers intact',()=>{
+ const e=setup(),r=e.ram;
+ e.setAutopilot(false);put(r,0x46e,2);put(r,0x44a,9);e.setAutopilot(true);
+ e.gm.getState=()=>{const state=start.slice();stateBlock(state,'RAM',131072).set(r);return state;};
+ const copy=stateBlock(e.save().state,'RAM',131072);
+ assert.equal(word(copy,0x46e),2);assert.equal(word(copy,0x44a),9);
+ assert.ok(word(r,0x46e)>2);
+ put(r,0x46e,word(r,0x46e)-1);e.action('dad','jump');
+ assert.equal(word(r,0x46e),1);
+ put(r,0x46e,37);advance(e,1.6);e.setAutopilot(false);
+ assert.equal(word(r,0x46e),37);
+ put(r,0x46e,0);e.setAutopilot(true);e.action('dad','shield');
+ assert.ok(e.isShielded('dad'));assert.ok(word(r,0x46e)>0);
 });
 
 test('turns and closes lanes before striking, then respects attack recovery and a manual jump',()=>{
@@ -116,7 +158,9 @@ test('questions, pause, death and inactive scenes clear gestures and never send 
  assert.ok(e.startQuestions());advance(e,1);assert.equal(e.keys[0].size,0);
  assert.ok(e.questions.round);e.cancelQuestions();advance(e,.2);assert.ok(e.keys[0].size);
  e.pause(true);advance(e,1);assert.equal(e.keys[0].size,0);
- e.pause(false);put(e.ram,0x44a,0);advance(e,.5);assert.equal(e.keys[0].size,0);
+ // Turning Autopilot on after a manual knockout must wait for the normal respawn.
+ e.setAutopilot(false);e.pause(false);put(e.ram,0x44a,0);e.setAutopilot(true);
+ advance(e,.5);assert.equal(e.keys[0].size,0);assert.equal(e.world.dad.hp,0);
  put(e.ram,0x44a,48);advance(e,.25);assert.ok(e.keys[0].size);
  put(e.ram,0x70,3);advance(e,.2);assert.equal(e.keys[0].size,0);
 });
