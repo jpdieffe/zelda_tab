@@ -22,13 +22,15 @@ Run `npm test` for the input and player checks. The optional three-browser test 
 
 **Play Turtles in Time** on the home screen opens `turtles/`, running the supplied original USA SNES game through EmulatorJS/SNES9x. Dad hosts as Raphael (red) and JJ joins as Leonardo (blue), the game's two native players. Michelle joins as Donatello (purple), a companion drawn from original sprites whose staff hits enter the original enemy collision/damage routines. The original backgrounds, levels, enemies, music, camera and progression run in the emulator. This is a family companion adaptation, not a three-player ROM patch.
 
-All three devices see the same composited video. Everyone moves with arrow buttons and has Attack and Jump. Dad can use WASD/arrows, Space to attack and J to jump. JJ's Attack briefly moves toward the closest enemy before sending the native attack input; Michelle lunges then swings her staff. JJ's native spare lives replenish without freezing his health; Michelle respawns indefinitely. Dad keeps the original lives and continues.
+All three devices see the same composited video. Everyone moves with arrow buttons and has Attack and Jump. Dad can use WASD/arrows, Space to attack and J to jump. JJ's Attack briefly moves toward the closest enemy before sending the native attack input; Michelle lunges then swings her staff. All three players have **infinite lives**. They still take damage and respawn when they run out of health.
 
-Dad can tap **Autopilot** in the top bar to turn it on or off. It starts off each session. Only Dad's phone shows the switch and its status. It moves the team forward, lines up attacks, breaks grabs, and tries to dodge or shield against incoming attacks. If Dad has selected a boss, it aims that boss's ranged attacks and uses the missile storm. It uses ordinary controls and can still lose lives.
+Dad can tap **Autopilot** in the top bar to turn it on or off. It starts off each session. Only Dad's phone shows the switch and its status. It moves the team forward, lines up attacks, breaks grabs, and tries to dodge or shield against incoming attacks. If Dad has selected a boss, it aims that boss's ranged attacks and uses the missile storm. It uses ordinary controls and can still take damage.
 
-Use the arrows, Attack, Jump, Shield, or a boss attack to take over immediately. Autopilot resumes about a second and a half after you let go. Tap **Autopilot** again for full manual control. Pauses, questions and cutscenes suspend play. Dad still handles questions, menus and continues.
+Use the arrows, Attack, Jump, Shield, or a boss attack to take over immediately. Autopilot resumes about a second and a half after you let go. Tap **Autopilot** again for full manual control. Pauses, questions and cutscenes suspend play. Dad still handles questions and menus.
 
 Each child gets **up to five reward wheel spins per question round**, including the first spin. Tap **Keep it!** to take the current prize or **Spin again** to give it up for a new one. On spin five, only **Keep it!** remains. The next child starts with all five spins.
+
+JJ’s number choices shuffle between number questions and on retries. The correct number moves to a different button, and every device shows the same order.
 
 JJ's arrow pad is centered with Jump and Attack immediately to its right. On narrow screens the whole control cluster stays together.
 

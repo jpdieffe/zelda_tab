@@ -40,18 +40,26 @@ test('native pause, scripted scenes and menus reject family hits',()=>{for(const
 test('JJ assisted attack sends a step first and then the original attack button',()=>{const {e,r,events}=engine();put(r,0x478,80);put(r,0x47c,180);enemy(r,{x:140});e.world=readWorld(r);assert.equal(e.action('jj','attack'),true);e.step(.05);assert.ok(events.some(v=>v[0]===1&&v[1]===7&&v[2]===1));assert.ok(!events.some(v=>v[0]===1&&v[1]===1&&v[2]===1));for(let i=0;i<3;i++)e.step(.05);assert.ok(events.some(v=>v[0]===1&&v[1]===1&&v[2]===1));e.pause(true);assert.equal(e.action('jj','attack'),false);assert.equal(e.keys[1].size,0);});
 test('infinite spare lives leave native HP and invulnerability untouched',()=>{const {e,r}=engine();put(r,0x1ae0,0);put(r,0x4ba,12);put(r,0x4de,7);e.step(.05);assert.equal(word(r,0x1ae0),9);assert.equal(word(r,0x4ba),12);assert.equal(word(r,0x4de),7);});
 
-test('Dad receives 25 total lives in new and older adventures, with ordinary life loss preserved',async()=>{
- const {e,r}=engine(),original=start.slice(),originalRAM=stateBlock(original,'RAM',131072);put(originalRAM,0x44a,20);put(originalRAM,0x46e,7);
- r.set(stateBlock(prepareFamilyState(original),'RAM',131072));assert.equal(word(r,0x1aa0)+1,25);assert.equal(word(r,0x44a),20);assert.equal(word(r,0x46e),7);assert.notEqual(word(originalRAM,0x1aa0),24,'original save stays untouched');
- r.set(stateBlock(prepareFamilyState(original,{michelle:{x:150,y:180,hp:32}}),'RAM',131072));assert.equal(word(r,0x1aa0)+1,25);
- put(r,0x1aa0,23);e.step(.05);assert.equal(word(r,0x1aa0)+1,24);
- e.gm.getState=()=>{const state=original.slice();stateBlock(state,'RAM',131072).set(r);return state;};const saved=e.save();assert.equal(saved.family.dadLivesGranted,true);
- r.set(stateBlock(prepareFamilyState(saved.state,saved.family),'RAM',131072));await e.restoreFamily(saved.family);assert.equal(word(r,0x1aa0)+1,24);
+test('Dad always has spare lives while damage, knockout and recovery stay native',()=>{
+ const {e,r}=engine();
+ for(let i=0;i<50;i++){
+  const hp=i%2?0:12;
+  put(r,0x1aa0,i%3);put(r,0x44a,hp);put(r,0x46e,7);
+  e.step(.05);
+  assert.equal(word(r,0x1aa0),24);
+  assert.equal(word(r,0x44a),hp);assert.equal(e.world.dad.dead,hp===0);
+  assert.equal(word(r,0x46e),7);
+ }
 });
 
-test('loading an older save grants Dad lives after the asynchronous native restore completes',async()=>{
+test('a saved last life is replenished before native restore, even with the previous one-time grant',async()=>{
  const {e,r}=engine();e.gm.loadState=async state=>{await new Promise(resolve=>setTimeout(resolve,5));r.set(stateBlock(state,'RAM',131072));};
- await e.restore({state:start.slice(),family:{}});assert.equal(word(r,0x1aa0)+1,25);assert.equal(e.paused,false);
+ const original=start.slice(),ram=stateBlock(original,'RAM',131072);
+ put(ram,0x1aa0,0);put(ram,0x44a,20);put(ram,0x46e,7);
+ assert.equal(word(stateBlock(prepareFamilyState(original),'RAM',131072),0x1aa0),24);
+ await e.restore({state:original,family:{dadLivesGranted:true}});
+ assert.equal(word(r,0x1aa0),24);assert.equal(word(r,0x44a),20);assert.equal(word(r,0x46e),7);
+ assert.equal(word(ram,0x1aa0),0);assert.equal(e.paused,false);
 });
 test('Michelle natural-form powers are disabled on the host, including stale clients',()=>{const {e,r}=engine();put(r,0x44a,12);put(r,0x4ba,20);for(const role of ['dad','jj','michelle'])for(const action of ['heal','transform','turtles','power'])assert.equal(e.action(role,action),false);assert.equal(word(r,0x44a),12);assert.equal(word(r,0x4ba),20);assert.equal(e.disguise,null);});
 test('Michelle steps toward enemies, queues native staff hits and respawns without a life counter',()=>{const {e,r}=engine();enemy(r,{x:150,y:180});e.world=readWorld(r);Object.assign(e.michelle,{x:110,y:180,hp:64,invulnerable:2});e.action('michelle','attack');for(let i=0;i<4;i++)e.step(.05);assert.ok(e.michelle.x>110);assert.equal(word(r,0x916),1);Object.assign(e.michelle,{hp:0,respawn:.1});e.step(.05);e.step(.05);assert.equal(e.michelle.hp,64);assert.equal(e.michelle.respawn,0);});
@@ -110,9 +118,41 @@ test('canvas draws only connected turtles, names and health bars',()=>{
   const context=new Proxy({measureText:text=>({width:text.length*6}),fillText:text=>labels.push(text)}, {get:(target,key)=>key in target?target[key]:()=>{}});
   e.canvas={getContext:()=>context};e.emulator={canvas:{width:512,height:448}};e.gm.getVideoDimensions=()=>4/3;e.sprite=(slot,type)=>{sprites.push(type);return {};};e.don={idle:[{}]};e.bosses.draw=()=>{};e.draw();
   assert.ok(labels.includes('DAD'));assert.ok(sprites.includes(8));
+  assert.equal(labels.filter(label=>label==='INFINITE LIVES').length,e.players.length);
   assert.equal(labels.includes('JJ'),child==='jj');assert.equal(labels.includes('JJ · LEO'),child==='jj');assert.equal(sprites.includes(2),child==='jj');
   assert.equal(labels.includes('MICHELLE'),child==='michelle');assert.equal(labels.includes('MICHELLE · DON'),child==='michelle');
  }
+});
+test('JJ’s number answers change slots on new turns and retries, and stay fixed while answering',()=>{
+ const {e}=engine(),quiz=e.questions;
+ // Force the underlying deck to put every answer on the same button.
+ quiz.deck.random=()=>.99;
+ let last;
+ for(let i=0;i<22;i++){
+  assert.ok(e.startQuestions());e.questionAction('jj','next',quiz.token());
+  const [q,math]=quiz.round.questions;
+  if(q.kind==='number'){
+   const choices=quiz.snapshot().choices,slot=choices.indexOf(q.answer),token=quiz.token();
+   assert.equal(choices.length,3);assert.equal(new Set(choices).size,3);
+   assert.notEqual(slot,last);assert.deepEqual(quiz.snapshot().choices,choices);
+   if(i%4===3){last=slot;e.cancelQuestions();continue;}
+   e.questionAction('jj','answer',token,(slot+1)%3);
+   assert.equal(quiz.snapshot().phase,'retry');
+   e.questionAction('jj','next',quiz.token());
+   const retry=quiz.snapshot().choices;
+   assert.deepEqual([...retry].sort(),[...choices].sort());
+   assert.ok(retry.every((v,index)=>v!==choices[index]));
+   assert.equal(e.questionAction('jj','answer',token,slot),false);
+   last=retry.indexOf(q.answer);
+   assert.ok(e.questionAction('jj','answer',quiz.token(),last));
+   assert.equal(quiz.snapshot().phase,'feedback');
+   e.questionAction('jj','next',quiz.token());
+   assert.deepEqual(quiz.snapshot().choices,Array.from({length:10},(_,i)=>String(11+i)));
+   assert.equal(math.kind,'math');
+  }
+  e.cancelQuestions();
+ }
+ assert.notEqual(last,undefined);
 });
 test('questions pause native play; retries earn both powers; stale and wrong-role answers fail',()=>{
  const {e}=engine();assert.equal(e.startQuestions(),true);assert.equal(e.startQuestions(),false);e.pause(false);assert.equal(e.paused,true);
@@ -177,7 +217,7 @@ test('reset loads a fresh native game after async restore and clears powers with
  t.mock.method(globalThis,'fetch',async()=>({ok:true,arrayBuffer:async()=>start.slice().buffer}));
  e.gm.loadState=async state=>{await new Promise(resolve=>setTimeout(resolve,5));r.set(stateBlock(state,'RAM',131072));};
  assert.equal(await e.reset(),true);assert.equal(e.world.level,0);assert.ok(e.world.dad.hp>0);assert.equal(e.michelle.hp,64);
- assert.equal(word(r,0x1aa0)+1,25);
+ assert.equal(word(r,0x1aa0),24);
  assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.questions.round,null);assert.equal(e.resetting,false);
  assert.deepEqual(e.connected,{dad:true,jj:true,michelle:true});assert.equal(e.paused,true);
 });

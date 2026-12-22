@@ -35,7 +35,19 @@ export class RampageQuestions {
    r.spins=0;r.phase='wheel';return [];
   }
   if(r.phase==='feedback'&&r.index===r.questions.length-1){r.phase='wheel';return [];}
-  if(r.phase==='feedback')r.index++;r.phase='question';return [];
+  if(r.phase==='feedback')r.index++;
+  const q=r.questions[r.index];
+  if(q.role==='jj'&&q.kind==='number'){
+   // The deck shuffles new questions. If the correct button would repeat
+   // (including retries), move every number before broadcasting the prompt.
+   const {choices,answer}=q;
+   if(choices[this.lastNumberSlot]===answer){
+    const shift=1+Math.floor(this.deck.random()*(choices.length-1));
+    q.choices=choices.slice(shift).concat(choices.slice(0,shift));
+   }
+   this.lastNumberSlot=q.choices.indexOf(answer);
+  }
+  r.phase='question';return [];
  }
  step(dt){const r=this.round;if(r?.phase!=='spinning')return;if((r.spinLeft-=dt)<=0){r.phase='reveal';r.revision++;}}
  snapshot(){

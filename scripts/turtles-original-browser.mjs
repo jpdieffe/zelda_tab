@@ -13,7 +13,7 @@ try{
  console.log('Opening original game');const url=new URL('turtles/?test=1',base).href;await dad.goto(url);await dad.waitForFunction(()=>window.__turtles);await dad.locator('button[data-role=dad]').click();
  await dad.waitForFunction(()=>window.__turtles?.engine?.ready,null,{timeout:100000});
  console.log('Native engine ready');assert.deepEqual(await dad.evaluate(()=>[window.__turtles.engine.world.dad.type,window.__turtles.engine.world.jj.type]),[8,2]);
- assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]+1),25);
+ assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]),24);
  await dad.waitForFunction(()=>window.__turtles.connection.peer.open,null,{timeout:30000});const code=(await dad.locator('#room').textContent()).replace('CODE ','');
  console.log('Host code',code);for(const [page,role]of [[jj,'jj'],[michelle,'michelle']]){console.log('Joining',role);await page.goto(url);await page.waitForFunction(()=>window.__turtles);await page.locator(`button[data-role=${role}]`).click();await page.locator('#code').fill(code);await page.locator('#join-form button').click();await page.waitForFunction(()=>document.getElementById('remote-video').videoWidth>0,null,{timeout:30000});}
  await dad.waitForFunction(()=>window.__turtles.engine.connected.jj&&window.__turtles.engine.connected.michelle);
@@ -94,7 +94,7 @@ try{
  dad.once('dialog',dialog=>dialog.accept());await dad.locator('#reset-game').tap();
  await dad.waitForFunction(()=>document.getElementById('status').textContent==='New game started and saved.');
  assert.deepEqual(await dad.evaluate(()=>{const e=window.__turtles.engine;return [e.world.level,e.powers.jj,e.powers.michelle,e.michelle.hp];}),[0,0,0,64]);
- assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]+1),25);
+ assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]),24);
  assert.equal(await dad.locator('#room').textContent(),roomBefore);assert.ok(await dad.evaluate(()=>window.__turtles.connection.has('jj')&&window.__turtles.connection.has('michelle')));
  const savedLevel=await dad.evaluate(async()=>{const {getSave}=await import('./native-storage.js?v=original-1');return (await getSave()).level;});assert.equal(savedLevel,0);
  console.log('PASS Dad-only reset, cancel, fresh save and retained player connections');
@@ -103,9 +103,10 @@ try{
  const beforeUpdate=dad.url();await dad.evaluate(()=>{const e=window.__turtles.engine;window.originalSave=e.save;e.save=()=>{throw Error('Save unavailable for test.');};});
  await dad.locator('#update-game').tap();await dad.waitForFunction(()=>document.getElementById('update-status').textContent.includes('Update cancelled'));
  assert.equal(dad.url(),beforeUpdate);assert.equal(await dad.evaluate(()=>window.__turtles.engine.paused),false);
- await dad.evaluate(()=>{const e=window.__turtles.engine;e.save=window.originalSave;e.ram[0x1aa0]=4;e.ram[0x1aa1]=0;});
+ // Simulate a save made by the older, limited-lives release.
+ await dad.evaluate(()=>{const e=window.__turtles.engine;e.save=window.originalSave;e.pause(true);e.ram[0x1aa0]=4;e.ram[0x1aa1]=0;});
  await dad.locator('#update-game').tap();await dad.waitForURL(url=>url.pathname.includes('/releases/')&&url.searchParams.has('update'));await dad.waitForFunction(()=>window.__turtles);
  const savedLives=await dad.evaluate(async()=>{const {getSave}=await import(new URL('native-storage.js?v=original-1',document.baseURI));const {stateBlock,word}=await import(new URL('native-memory.js?v=rampage-1',document.baseURI));return word(stateBlock((await getSave()).state,'RAM',131072),0x1aa0);});assert.equal(savedLives,4);
- await dad.locator('button[data-role=dad]').click();await dad.waitForFunction(()=>window.__turtles.engine?.ready,null,{timeout:100000});assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]),4);
+ await dad.locator('button[data-role=dad]').click();await dad.waitForFunction(()=>window.__turtles.engine?.ready,null,{timeout:100000});assert.equal(await dad.evaluate(()=>window.__turtles.engine.ram[0x1aa0]),24);
  console.log('PASS Update game saves before refresh, restores progress and cancels on save failure');assert.deepEqual(errors,[]);
 }catch(error){for(const page of browser.contexts().flatMap(c=>c.pages())){const state=await page.evaluate(()=>{const e=window.__turtles?.engine;return e?{active:e.world?.active,powers:e.powers,jj:e.world?.jj,michelle:e.michelle,enemies:e.world?.enemies,effects:e.effects,targets:window.powerTargets}:null;}).catch(()=>null);if(state)console.log('Failure state',JSON.stringify(state));}console.error(error);throw error;}finally{await browser.close();server?.close();}
