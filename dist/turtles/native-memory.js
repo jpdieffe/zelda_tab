@@ -9,10 +9,10 @@ export const romOffset=a=>(a>>>16)*0x8000+(a&0x7fff);
 // Zero-based native stage IDs: Sewer Surfin' and Neon Night-Riders.
 // The scenery scrolls underneath riders; their coordinates stay on screen.
 export const ridingStage=level=>level===2||level===7;
-export function companionMinY(world){
+export function companionMinY(world,heldLane){
  // Big Apple's street starts at y=144. Never tether Michelle to Dad's lane;
  // native players can also reveal a higher accessible lane later in a stage.
- const lanes=[world.dad?.y,world.jj?.y].filter(y=>Number.isFinite(y)&&y>=64&&y<=212);
+ const lanes=[world.dad?.y,world.jj?.y,heldLane].filter(y=>Number.isFinite(y)&&y>=64&&y<=212);
  return Math.min(world.level===0?144:110,...lanes);
 }
 export function readWeapon(r,role){
@@ -53,6 +53,7 @@ export function readWorld(r){
  // Neon Night-Riders uses events 22/23 for active hoverboard combat.
  const active=mode===6&&([10,24].includes(event)||word(r,0x82)===7&&[22,23].includes(event))&&!word(r,0x6a)&&!word(r,0x1870);
  const enemies=[];
+ let bossActive=false;
  for(let slot=0x8d0;slot<0xcc0;slot+=0x70){
   const e=readPlayer(r,slot);e.boss=isBoss(e.type);e.priority=word(r,slot+0x44);e.hit=word(r,slot+0x46);e.cooldown=word(r,slot+0x5a);
   // CODE_039808 draws a flashing stage prompt in an enemy slot. Its
@@ -69,10 +70,13 @@ export function readWorld(r){
     e.hit=word(r,hull+0x46)||word(r,0x19f8);e.cooldown=Math.max(e.cooldown,word(r,hull+0x5a));
    }
   }
-  if(!e.type||(!e.frame&&!e.boss)||!e.hp||e.hp>0x7fff||e.x< -32||e.x>288||e.y<40||e.y>256)continue;
+  if(!e.type||(!e.frame&&!e.boss)||!e.hp||e.hp>0x7fff)continue;
+  // A boss flying out of view is still fighting, even while untargetable.
+  if(e.boss)bossActive=true;
+  if(e.x< -32||e.x>288||e.y<40||e.y>256)continue;
   enemies.push(e);
  }
- return {active,mode,event,level:word(r,0x82),cameraX:word(r,0x17a0),cameraY:word(r,0x17b0),dad:readPlayer(r,0x400),jj:readPlayer(r,0x470),enemies};
+ return {active,bossActive,mode,event,level:word(r,0x82),cameraX:word(r,0x17a0),cameraY:word(r,0x17b0),dad:readPlayer(r,0x400),jj:readPlayer(r,0x470),enemies};
 }
 export function queueCompanionHit(r,target,source,damage=4){
  const world=readWorld(r),e=world.enemies.find(e=>e.slot===target.slot&&e.type===target.type);

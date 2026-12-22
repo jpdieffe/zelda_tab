@@ -30,6 +30,8 @@ Use the arrows, Attack, Jump, Shield, or a boss attack to take over immediately.
 
 Each child gets **up to five reward wheel spins per question round**, including the first spin. Tap **Keep it!** to take the current prize or **Spin again** to give it up for a new one. On spin five, only **Keep it!** remains. The next child starts with all five spins.
 
+During boss fights, including Bad Pretzel, Michelle can hold her position or move away while Dad walks or uses Autopilot. The usual catch-up help returns when the fight ends.
+
 JJ’s number choices shuffle between number questions and on retries. The correct number moves to a different button, and every device shows the same order.
 
 JJ's arrow pad is centered with Jump and Attack immediately to its right. On narrow screens the whole control cluster stays together.

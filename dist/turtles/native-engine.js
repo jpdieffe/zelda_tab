@@ -256,11 +256,13 @@ export class NativeEngine{
   for(const [role,max]of [['dad',48],['jj',80]]){const p=this.world[role];if(p.dead)this.pendingHeal[role]=true;else{put(this.ram,p.slot+0x4a,max);p.hp=max;}}
   Object.assign(this.michelle,{hp:64,respawn:0,invulnerable:1.5});this.effects.push({type:'heal',left:1.2});this.say('Full health for the whole team!',4);
  }
- followDad(){
+ followDad(bossFight){
   const w=this.world,data=this.inputs.dad;
   if(w.dad.dead||performance.now()-data.at>=700||data.x<=.25)return;
   const x=clamp(w.dad.x-40,10,246);
   if(!this.isShielded('jj')&&!this.animalCombat.locked('jj')&&!w.jj.dead&&w.jj.type&&w.jj.x<x){put(this.ram,0x478,x);put(this.ram,0x476,0);w.jj.x=x;this.assist.jj=null;}
+  // Michelle can stay on the opposite side of a boss while Dad advances.
+  if(bossFight)return;
   if(!this.isShielded('michelle')&&!this.animalCombat.locked('michelle')&&!this.michelle.respawn)this.michelle.x=Math.max(this.michelle.x,clamp(w.dad.x-52,10,246));
  }
  stepAmbush(dt){
@@ -448,6 +450,10 @@ export class NativeEngine{
   const p=this.michelle,old=this.previousWorld;
   if(old){const dx=((w.cameraX-old.cameraX+32768)&65535)-32768,dy=((w.cameraY-old.cameraY+32768)&65535)-32768;if(old.level!==w.level||!ridingStage(w.level)&&(Math.abs(dx)>120||Math.abs(dy)>120)){p.x=clamp(w.dad.x+35,16,240);p.y=w.dad.y;p.attack=0;p.jump=0;p.z=0;this.cache.clear();}else if(!ridingStage(w.level)){p.x-=dx;p.y-=dy;this.animalCombat.scroll(dx,dy);this.weapons.scroll(dx,dy);this.inventory.driver?.scroll(dx,dy);}}
   this.previousWorld=w;
+  const bossFight=w.bossActive||this.pretzel.boss?.hp>0||this.bosses.danger;
+  // Keep an upper lane Michelle has already reached when the others move down.
+  // Measure it before applying her input so she still respects the arena edge.
+  const michelleTop=companionMinY(w,bossFight?p.y:undefined);
   p.cooldown=Math.max(0,p.cooldown-dt);p.invulnerable=Math.max(0,p.invulnerable-dt);
   if(p.respawn){p.respawn=Math.max(0,p.respawn-dt);if(!p.respawn){p.hp=64;p.invulnerable=2;p.x=clamp(w.dad.x+30,16,240);p.y=w.dad.y;}}
   else{
@@ -457,8 +463,8 @@ export class NativeEngine{
    if(p.jump){p.jump=Math.max(0,p.jump-dt);p.z=-Math.sin(p.jump/.65*Math.PI)*38;}else p.z=0;
    if(this.connected.michelle&&!this.isShielded('michelle')&&!this.powers.michelle&&!p.invulnerable&&!p.jump){const e=w.enemies.find(e=>Math.abs(e.x-p.x)<14&&Math.abs(e.y-p.y)<12);if(e){p.hp=Math.max(0,p.hp-8);p.invulnerable=1;p.x+=p.x<e.x?-10:10;if(!p.hp){p.respawn=1;p.attack=0;}}}
   }
-  p.x=clamp(p.x,10,246);p.y=clamp(p.y,companionMinY(w),212);
-  this.followDad();
+  p.x=clamp(p.x,10,246);p.y=clamp(p.y,michelleTop,212);
+  this.followDad(bossFight);
   this.stepPowers(dt);this.animalCombat.step(this,dt);this.weapons.step(this,dt);
   this.stepAmbush(dt);this.reinforcementArt?.sync(this.ram,this.waves);
   const players=this.players.map(role=>({...(role==='michelle'?this.michelle:w[role]),role}));

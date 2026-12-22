@@ -229,6 +229,36 @@ test('Dad moving right pulls both connected children forward without changing th
  e.input('dad',{x:1,y:0});e.pause(true);e.step(.05);assert.equal(word(r,0x478),20);assert.equal(e.michelle.x,10);
 });
 
+test('Michelle can hold a lane and steer away while Dad moves right against an on- or off-screen boss',()=>{
+ const {e,r}=engine();
+ put(r,0x408,200);put(r,0x40c,128);put(r,0x478,20);put(r,0x47c,180);
+ enemy(r,{x:233,y:175});put(r,0x8e4,0x144);put(r,0x8e6,3);
+ Object.assign(e.michelle,{x:61,y:128});
+ e.input('dad',{x:1,y:0});e.step(.05);
+ assert.equal(e.michelle.x,61);assert.equal(e.world.jj.x,160,'JJ keeps his travel assist');
+ put(r,0x40c,202);put(r,0x8d8,330);e.step(.05);
+ assert.ok(!e.world.enemies.some(t=>t.boss));
+ assert.equal(e.michelle.y,128,'Dad changing lanes must not move Michelle');
+ e.input('michelle',{x:-1,y:0});e.step(.05);
+ assert.equal(e.michelle.x,56.75);assert.equal(e.michelle.face,-1);
+ put(r,0x91a,0);e.step(.05);
+ assert.equal(e.michelle.x,148,'catch-up returns after the boss falls');
+});
+
+test('Bad Pretzel lets Michelle move independently through stalking and charging, even with Dad on Autopilot',()=>{
+ const {e,r}=engine();
+ put(r,0x408,124);put(r,0x40c,182);e.world=readWorld(r);
+ Object.assign(e.michelle,{x:34,y:180});
+ e.pretzel.start(e.world,['michelle'],e.michelle);
+ e.setAutopilot(true);e.autopilot.random=()=>.5;
+ for(let i=0;i<8;i++)e.step(.05);
+ assert.ok(e.inputs.dad.x>0);assert.equal(e.michelle.x,34);
+ e.equipPower('michelle','toaster');e.pretzel.phase='roll';e.pretzel.from=194;e.pretzel.to=62;e.pretzel.time=.82;
+ e.input('dad',{x:1,y:0});e.input('michelle',{x:-1,y:0});e.step(.05);
+ assert.equal(e.michelle.x,29.75);
+ e.pretzel.boss.hp=0;e.step(.05);assert.equal(e.michelle.x,72);
+});
+
 test('Michelle reaches the full upper street independently of Dad and keeps normal up/down movement',()=>{
  const {e,r}=engine();put(r,0x40c,212);e.michelle.y=200;
  for(let i=0;i<60;i++){e.input('michelle',{x:0,y:-1});e.step(.05);}
