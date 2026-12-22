@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#12112b">
+  <title>Little Fighter 2 · Family Arcade</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="../vendor/peerjs.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main id="lobby">
+    <nav><a id="all" href="../">← All games</a><span>Family Arcade &nbsp; / &nbsp; 04</span></nav>
+    <section class="hero">
+      <svg aria-hidden="true" viewBox="0 0 900 250" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#252565"/><stop offset=".64" stop-color="#ad477c"/><stop offset="1" stop-color="#ff9a48"/></linearGradient>
+          <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff296"/><stop offset="1" stop-color="#ff7751"/></linearGradient>
+          <pattern id="glass" width="22" height="21" patternUnits="userSpaceOnUse"><rect width="22" height="21" fill="#171438"/><path d="M4 4h5m6 0h3M4 12h3" stroke="#594881" stroke-width="3"/></pattern>
+        </defs>
+        <rect width="900" height="250" fill="url(#dusk)"/>
+        <circle cx="674" cy="140" r="104" fill="url(#sun)"/>
+        <path stroke="#e9686b" stroke-width="4" d="M556 132h241m-241 17h241m-241 16h241m-241 13h241"/>
+        <path fill="#463272" d="M0 180l108-65 23 8 47-39 175 107 60-20 61 20 73-30 41 19 37-16 39 15 75-66 42 14 86-49 33 14v158H0Z"/>
+        <path fill="#292255" d="M0 98h41v53h25V96h22v46h9v38h17v-42h35v50h26v-24h22v30h70v11h76v-18h55v25h60v-32h18v29h152v-18h21v-18h46v19h20v-46h40v13h19V83h20V64h9v19h17v118h80v49H0Z"/>
+        <path fill="url(#glass)" d="M0 126h32v42h22v29h56v-25h25v39h88v16h429v-22h55v-24h22v-40h46v57h31v-83h33V78h11V61h22v17h12v59h16v113H0Z"/>
+        <path fill="#13112c" d="M0 217h121v13h161v8h279v-9h186v-11h99v-33h54v65H0Z"/>
+        <path stroke="#ffbe6a" stroke-width="4" d="M10 144h6m8 9h5m89 45h5m616-29h6m8-8h6m55-27h6m33-34h6m6 0h6m-6 13h6m-6 12h6"/>
+        <path stroke="#fff2c7" stroke-width="2" d="M68 41h10m-5-5v10m407 9h9m-4-5v10m324-38h10m-5-5v10M554 83h6m-3-3v6"/>
+      </svg>
+      <div><p>Team up &nbsp; ★ &nbsp; 1–3 players</p><h1>Little<br>Fighter <em>2</em></h1></div>
+    </section>
+    <section id="choose">
+      <h2>Choose your player</h2>
+      <div class="seats">
+        <button data-seat="dad"><span>01 &nbsp; / &nbsp; Computer</span><strong>Dad</strong><b>Host game &nbsp; →</b></button>
+        <button data-seat="jj"><span>02 &nbsp; / &nbsp; Tablet</span><strong>JJ</strong><b>Join Dad &nbsp; →</b></button>
+        <button data-seat="michelle"><span>03 &nbsp; / &nbsp; Phone</span><strong>Michelle</strong><b>Join Dad &nbsp; →</b></button>
+      </div>
+      <p>Dad opens the game on his computer. Join on the same Wi-Fi with his two-letter code.</p>
+    </section>
+    <section id="host" hidden>
+      <h2>Dad’s computer</h2>
+      <p id="file-info">Choose your original LF2 v2.0a installer once. It stays in this browser and is read as game data. You don’t need to run it.</p>
+      <input type="file" id="file" accept=".exe" hidden>
+      <button class="go" id="load">Choose LF2_v2.0a.exe</button>
+      <a id="source" href="https://lf2.net/download_lf2_en.html" target="_blank" rel="noopener noreferrer">Get the original game</a>
+    </section>
+    <form id="join" hidden>
+      <h2>Join as <span id="who"></span></h2>
+      <label for="code">Enter Dad’s two-letter code</label>
+      <div><input id="code" maxlength="2" placeholder="AB" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="go">Join game →</button></div>
+    </form>
+    <p id="message" role="status"></p>
+    <button id="back" hidden>← Change player</button>
+    <footer>Blood effects off &nbsp; · &nbsp; Played with <a href="https://github.com/OpenLF2/OpenLF2/tree/v1.2.1" target="_blank" rel="noopener noreferrer">OpenLF2</a> &nbsp; · &nbsp; <a href="./player/licenses/THIRD-PARTY-NOTICES.md">Credits</a></footer>
+  </main>
+  <main id="game" hidden>
+    <header>
+      <strong id="name"></strong><span id="room"></span><span id="status" role="status"></span>
+      <button id="sound" hidden>Sound on</button>
+      <button id="full" aria-label="Toggle full screen">⛶ <span>Full screen</span></button>
+      <button id="leave">Leave</button>
+    </header>
+    <div id="play">
+      <div id="pad" class="pad" hidden>
+        <button data-key="up" aria-label="Up">▲</button><button data-key="left" aria-label="Left">◀</button>
+        <button data-key="right" aria-label="Right">▶</button><button data-key="down" aria-label="Down">▼</button>
+      </div>
+      <div id="screen">
+        <canvas id="canvas" width="794" height="550" tabindex="0" aria-label="Little Fighter 2 game" hidden></canvas>
+        <video id="video" autoplay playsinline muted hidden></video>
+        <div id="waiting" hidden>Waiting for Dad’s screen…</div>
+      </div>
+      <div id="buttons" hidden>
+        <button data-key="jump"><b>↑</b>Jump</button>
+        <button data-key="defend"><b>⬟</b>Defend</button>
+        <button data-key="attack"><b>✦</b>Attack</button>
+      </div>
+    </div>
+    <div id="tips">
+      <div id="keys"><span><kbd>← ↑ ↓ →</kbd> Move</span><span><kbd>Space</kbd> Attack</span><span><kbd>J</kbd> Jump</span><span><kbd>K</kbd> Defend</span><span><kbd>F1</kbd> Pause</span></div>
+      <p id="hint">Choose Stage Mode for co-op. Each player presses Attack to join, picks a fighter with ← → and presses Attack again. Pick 0 computer players, then Fight!</p>
+    </div>
+  </main>
+</body>
+</html>

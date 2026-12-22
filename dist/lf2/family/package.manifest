@@ -1,0 +1,6 @@
+id=family
+version=1
+api=1
+requires=base@1
+extend=base/ui/flow|seats.lua
+extend=base/ui/match_screen|impacts.lua

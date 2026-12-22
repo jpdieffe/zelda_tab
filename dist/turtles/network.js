@@ -9,7 +9,8 @@ export function roomCode(excluded=new Set()){
 export function normalizeCode(code){return String(code).replace(/[\s-]/g,'').toUpperCase();}
 export function validCode(code){return /^[A-HJ-NP-Z]{2}$/.test(code);}
 export class Connection {
-  constructor({role,code,onStatus,onData,onStream,onConnected,onDisconnected,onCode}){
+  constructor({role,code,onStatus,onData,onStream,onConnected,onDisconnected,onCode,prefix=PREFIX}){
+    this.prefix=prefix;
     Object.assign(this,{role,code,onStatus,onData,onStream,onConnected,onDisconnected,onCode});
     this.triedCodes=new Set();
     this.closed=false;this.connection=null;this.call=null;this.stream=null;this.lastSeen=Date.now();this.guests=new Map();this.calls=new Map();
@@ -23,11 +24,11 @@ export class Connection {
     if(!window.Peer)throw new Error('The connection library did not load. Reload this page.');
     clearInterval(this.timer);clearTimeout(this.startTimeout);
     if(this.role==='dad')this.triedCodes.add(this.code);
-    const peer=this.peer=new window.Peer(this.role==='dad'?PREFIX+this.code:undefined,{debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
+    const peer=this.peer=new window.Peer(this.role==='dad'?this.prefix+this.code:undefined,{debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
     this.peer.on('open',()=>{if(this.closed||this.peer!==peer)return;if(this.role==='dad'){this.onCode?.(this.code);this.hostStatus();}else{this.onStatus('Connecting to Dad...');this.connect();}});
     this.peer.on('connection',c=>{if(this.role==='dad')this.bindHost(c);else c.close();});
     this.peer.on('call',call=>{
-      if(!GUESTS.has(this.role)||call.peer!==PREFIX+this.code){call.close();return;}
+      if(!GUESTS.has(this.role)||call.peer!==this.prefix+this.code){call.close();return;}
       this.call?.close();this.call=call;call.on('stream',s=>this.onStream?.(s));call.on('error',()=>this.onStatus('Video interrupted. Reconnecting...'));call.answer();
     });
     this.peer.on('disconnected',()=>{if(!this.closed&&this.peer===peer)setTimeout(()=>{if(!this.closed&&this.peer===peer&&!peer.destroyed)peer.reconnect();},1800);});
@@ -51,7 +52,7 @@ export class Connection {
   connect(){
     if(this.closed||this.rejected||this.connecting||!GUESTS.has(this.role))return;
     this.connecting=true;
-    this.bindClient(this.peer.connect(PREFIX+this.code,{reliable:true,serialization:'json',metadata:{version:1,role:this.role}}));
+    this.bindClient(this.peer.connect(this.prefix+this.code,{reliable:true,serialization:'json',metadata:{version:1,role:this.role}}));
     clearTimeout(this.connectTimeout);
     this.connectTimeout=setTimeout(()=>{if(!this.connection?.open){this.connection?.close();this.connecting=false;this.onStatus("Still trying. Check the code, same Wi-Fi, and Dad's open tab.",true);}},12000);
   }

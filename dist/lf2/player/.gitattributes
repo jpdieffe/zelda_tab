@@ -1,0 +1,3 @@
+# Retain the exact bytes from the OpenLF2 Web 1.2.1 archive.
+openlf2.* binary
+licenses/** -text

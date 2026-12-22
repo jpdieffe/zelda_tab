@@ -2,3 +2,4 @@
 .game-switch small{display:block;font-size:12px;line-height:1.5;color:#bfd0bb;font-weight:400;margin-top:6px}
 .game-switch:hover{background:#314e3a}.game-switch:focus-visible{outline:3px solid #f4df9c;outline-offset:3px}
 .turtles-switch{background:#243d35;border-color:#b7d667;color:#e2f3a4}.turtles-switch:hover{background:#355343}
+.fighter-switch{background:#302849;border-color:#b6a1ef;color:#ffdc60}.fighter-switch:hover{background:#463967}
