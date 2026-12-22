@@ -25,9 +25,9 @@ export class FamilyForms extends Game {
     };
   }
   queueHurt(){if(this.active&&!this.engine.vehicle?.active&&!this.form.invulnerable&&!this.phaseTime&&!this.m[M.Player_FlashInv]&&!this.m[0x553]&&!this.m[M.Player_SuitLost]&&!this.m[M.Player_Grow])this.pendingHurt=true;}
-  actors(){return [...super.actors(),...(this.engine?.ambush?.targets()||[])];}
-  defeat(target){if(target.virtual)return this.engine.ambush.hit(target);if(target.id===0xaf&&!target.special)return this.engine.sun.hit(target);return super.defeat(target);}
-  capture(target){if(target.virtual){this.receive('enemy-6c');this.engine.ambush.hit(target);return;}super.capture(target);}
+  actors(){return [...super.actors(),...(this.engine?.weapons.virtualTargets()||[])];}
+  defeat(target){if(target.virtual)return this.engine.weapons.hit(target);if(target.id===0xaf&&!target.special)return this.engine.sun.hit(target);return super.defeat(target);}
+  capture(target){if(target.virtual){this.receive(target.form.key);this.defeat(target);return;}super.capture(target);}
   get currentKey(){
     return !this.custom&&!this.form.shoe&&!this.form.star
       ? `mario-${Math.min(6,this.m[M.Player_Suit])}` : this.form.key;

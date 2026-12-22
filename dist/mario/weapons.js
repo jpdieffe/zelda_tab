@@ -69,6 +69,10 @@ export class WeaponSystem {
     }
     this.shots=next;
   }
+  virtualTargets(){
+    const e=this.engine;
+    return (e.ambush?.targets()||[]).concat(e.companions?.monsters.targets()||[]);
+  }
   targets(){
     const e=this.engine,seen=new Set(),targets=[];
     for(let p=0;p<(e.joined?2:1);p++)for(const actor of e.readActors(p)){
@@ -82,10 +86,10 @@ export class WeaponSystem {
       const left=actor.x+signed(e.rom[bound]),top=actor.y+signed(e.rom[bound+2]);
       targets.push({...actor,id,left,top,right:left+Math.max(10,e.rom[bound+1]),bottom:top+Math.max(12,e.rom[bound+3])});
     }
-    return targets.concat(e.ambush?.targets()||[]);
+    return targets.concat(this.virtualTargets());
   }
   hit(target){
-    if(target.virtual)return this.engine.ambush.hit(target);
+    if(target.virtual)return target.kind?this.engine.companions.monsters.hit(target):this.engine.ambush.hit(target);
     if(target.id===0xaf)return this.engine.sun.hit(target);
     const e=this.engine;if(e.entities.get(target.key)?.dead)return;
     e.entities.set(target.key,{...target,data:[...target.data],dead:true});

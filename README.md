@@ -80,6 +80,8 @@ Source lives in `dist/turtles/`. Edit `shell.html` for page markup, then run `no
 
 ## Switch to Mario
 
+During a level, Dad can tap **Monsters** to pause and send in one of eight monsters or a swarm. **Stampede** sends 12, **Air Raid** sends 16, **Monster Rain** drops 18, and **Total Chaos** mixes all eight types in a wave of 32. Jump on them or have JJ and Michelle shoot them. Jelly King takes three hits. **Clear all** removes only Dad's monsters, including any still on the way. They disappear on leaving the room, dying, or reloading a save.
+
 Mario's **Jet** button starts a six-question challenge: three letters for JJ, then three alternating math/word questions for Michelle. Retries count toward completion. The earned jet is invincible for the rest of the level, persists through rooms and saves, and ends at the goal/map. Dad flies with his joystick. Both kids aim continuous lasers with their joysticks and hold **Missiles** to shoot homing missiles: blue for JJ, pink for Michelle. JJ's joystick returns during jet mode, and ordinary controls return afterward.
 
 Across Zelda, Mario, and Turtles, Michelle gets only addition and subtraction with answers from 11 through 20. Both operands are positive; subtraction takes away 1-10, so its starting number can reach 30. Her answer keypad shows 11-20. Sight-word practice is paused, and all 23 words remain saved for later. JJ’s letter and number practice is unchanged.

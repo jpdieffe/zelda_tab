@@ -12,6 +12,7 @@ import {FORMS} from '../dist/mario/copy-forms/forms.js';
 import {FamilyLearning} from '../dist/mario/jet-learning.js';
 import {randomReward} from '../dist/mario/reward-types.js';
 import {SUN_HEALTH} from '../dist/mario/sun-boss.js';
+import {MONSTERS,SWARMS,LIMIT} from '../dist/mario/monsters.js';
 const rom=readFileSync(new URL('../dist/mario/roms/mario3.nes',import.meta.url));
 let level;
 function boot(){const e=new CoopEngine(rom,{NES});if(level)e.nes[0].fromJSON(structuredClone(level));else{
@@ -44,6 +45,91 @@ test('Exit bullet restores controls and normal form on open floor even when the 
   const safe=player(n);for(const dx of [2,8,13])for(const dy of [32-safe.height,24,31])assert.equal(tileAt(n,safe.x+dx,safe.y+dy).solid,false);
   assert.equal(e.snapshot().jet,null);e.input(0,128);for(let i=0;i<20;i++)e.step();assert.equal(m[M.Player_IsDying],0);
 });
+test('Dad can send eight distinct monsters and four staggered swarms without using native slots',()=>{
+  const {e,kids}=boot(),waves=kids.monsters,mem=e.nes[0].cpu.mem;
+  const before=mem.slice(0x661,0x679);
+  assert.equal(waves.spawn('__proto__'),false);
+  assert.equal(Object.keys(MONSTERS).length,8);
+  for(const kind of Object.keys(MONSTERS)){
+    assert.ok(waves.spawn(kind));waves.step();
+    const enemy=waves.targets()[0];
+    assert.equal(enemy.kind,kind);
+    assert.ok(enemy.form?.key);
+    assert.ok(e.weapons.targets().includes(enemy)&&e.forms.actors().includes(enemy));
+    const start=[enemy.x,enemy.y];
+    for(let i=0;i<42;i++)waves.step();
+    assert.notDeepEqual([enemy.x,enemy.y],start);
+    waves.clear();assert.equal(kids.hit(enemy),false);
+  }
+  assert.deepEqual(Object.values(SWARMS).map(s=>s.count),[12,16,18,32]);
+  for(const [key,spec] of Object.entries(SWARMS)){
+    const seen=new Set();
+    assert.ok(waves.spawn(key));assert.equal(waves.count,spec.count);
+    for(let i=0;i<1000&&waves.count;i++){
+      waves.step();
+      if(i===0)assert.equal(waves.active.length,1);
+      for(const enemy of waves.active)seen.add(enemy.key);
+      assert.ok(waves.active.length<=16);
+    }
+    assert.equal(seen.size,spec.count);assert.equal(waves.count,0);
+  }
+  assert.deepEqual(mem.slice(0x661,0x679),before);
+});
+test('Monsters respect pause, capacity, room boundaries, death, and the separate quiz ambush',()=>{
+  const {e,kids}=boot(),waves=kids.monsters,mem=e.nes[0].cpu.mem;
+  kids.grant({roles:['jj'],type:'ambush'});
+  assert.ok(waves.spawn('chaos'));assert.ok(waves.spawn('air'));
+  assert.equal(waves.count,LIMIT);assert.equal(waves.spawn('slime'),false);
+  kids.step(0);
+  const start=structuredClone(waves.active);
+  e.paused=true;kids.step(1);assert.deepEqual(waves.active,start);
+  e.paused=false;waves.clear();assert.equal(waves.count,0);
+  assert.equal(kids.ambush.koopas.length,20);assert.ok(kids.hit(kids.ambush.targets()[0]));
+  waves.spawn('rain');waves.step();mem[M.Level_ObjPtrOrig_AddrL]^=1;
+  kids.step(2);assert.equal(waves.count,0);
+  waves.spawn('air');waves.step();mem[M.Player_IsDying]=1;
+  kids.step(3);assert.equal(waves.count,0);assert.equal(waves.spawn('boot'),false);
+  mem[M.Player_IsDying]=0;mem[M.Level_Tileset]=0;
+  assert.equal(waves.spawn('bat'),false);
+});
+test('JJ and Michelle can each target and defeat a monster with their normal shots',()=>{
+  const {kids}=boot();
+  for(const role of ['jj','michelle']){
+    const k=kids.kids[role],before=kids.stats.hits;
+    kids.monsters.spawn('slime');kids.monsters.step();
+    const enemy=kids.monsters.targets()[0];
+    Object.assign(k,{active:true,x:enemy.x-25,y:enemy.y,hurt:90});
+    kids.input(role,{mask:2},0);
+    for(let i=0;i<7;i++)kids.step(i);
+    kids.release(role);
+    assert.equal(kids.monsters.count,0);assert.equal(kids.stats.hits,before+1);
+  }
+});
+test('Dad can stomp a monster and Jelly King takes three separate hits',()=>{
+  const {e,kids}=boot(),waves=kids.monsters,n=e.nes[0],p=player(n);
+  waves.spawn('slime');waves.step();
+  Object.assign(waves.active[0],{x:p.x+8,y:p.y+37,vy:0});
+  n.cpu.mem[M.Player_YVel]=20;
+  waves.step();assert.equal(waves.count,0);assert.ok(player(n).vy<0);
+  waves.spawn('king');waves.step();
+  const king=waves.targets()[0];
+  assert.ok(e.forms.defeat(king));assert.equal(king.hp,2);
+  assert.equal(kids.hit(king),false);
+  for(let i=0;i<24;i++)waves.step();
+  assert.ok(kids.hit(king));assert.equal(king.hp,1);
+  for(let i=0;i<24;i++)waves.step();
+  assert.ok(e.weapons.hit(king));assert.equal(waves.count,0);
+});
+test('Monster contact uses normal damage and reloading the save clears the encounter',()=>{
+  const {e,kids}=boot(),waves=kids.monsters;
+  waves.spawn('dog');waves.step();
+  const save=e.snapshot();
+  for(let i=0;i<100&&!player(e.nes[0]).dead;i++){e.step();kids.step(i);}
+  assert.ok(player(e.nes[0]).dead);assert.equal(waves.count,0);
+  e.restore(save);assert.equal(waves.count,0);assert.ok(waves.spawn('chaos'));
+  e.restore(save);assert.equal(waves.count,0);
+});
+
 test('Koopa ambush spawns twenty extra targetable actors from the right without taking native boss slots',()=>{
   const {e,kids}=boot();let m=e.nes[0].cpu.mem;const before=Array.from(m.slice(0x661,0x679));
   kids.grant({roles:['jj'],type:'ambush'});assert.equal(kids.ambush.koopas.length,20);

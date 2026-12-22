@@ -10,6 +10,8 @@ import {KidLock} from './kid-lock.js';
 import * as storage from './storage.js';
 import {drawGame} from './copy-forms/art.js';
 import {FORMS} from './copy-forms/forms.js';
+import {MONSTERS,SWARMS,LIMIT} from './monsters.js';
+import {drawMonster} from './monster-art.js';
 
 const $=id=>document.getElementById(id);
 $('forms-release').textContent=`${FORMS.length} transformations from Michelle`;
@@ -25,7 +27,7 @@ const quiz=new QuestionView((token,index)=>questionAction({type:'answer',token,i
 const kidLock=new KidLock(locked=>connection?.send({type:'kid-lock-state',locked}));
 function notice(text){$('status').textContent=text;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('status').textContent='',6500);}
 function mask(){let value=0;for(const bit of sources.values())value|=1<<bit;return value;}
-function blocked(){return !!(role==='dad'?learning.round:remoteQuiz);}
+function blocked(){return !!(role==='dad'?learning.round||$('monster-menu').open:remoteQuiz);}
 function sendInput(){
   if(!role)return;const value=blocked()?0:mask();
   if(role==='dad')engine?.input(0,value);else connection?.send({type:'input',mask:value,target:blocked()||jetMode?null:target,aim:blocked()?null:aimVector});
@@ -39,7 +41,7 @@ for(const button of document.querySelectorAll('[data-button]')){
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,e=>release(button.dataset.button,'touch'+e.pointerId));
 }
 const keyMap={ArrowUp:4,ArrowDown:5,ArrowLeft:6,ArrowRight:7,KeyZ:0,Space:0,KeyX:1,Enter:3,ShiftLeft:2,ShiftRight:2};
-addEventListener('keydown',e=>{if(!role||/INPUT|TEXTAREA/.test(e.target.tagName)||!(e.code in keyMap))return;e.preventDefault();if(!e.repeat)press(keyMap[e.code],'key'+e.code);});
+addEventListener('keydown',e=>{if(!role||$('monster-menu').open||/INPUT|TEXTAREA/.test(e.target.tagName)||!(e.code in keyMap))return;e.preventDefault();if(!e.repeat)press(keyMap[e.code],'key'+e.code);});
 addEventListener('keyup',e=>{if(e.code in keyMap)release(keyMap[e.code],'key'+e.code);});
 addEventListener('blur',clearInput);
 document.addEventListener('visibilitychange',()=>{clearInput();if(document.hidden&&role==='dad')save(false);if(!document.hidden)requestWake();});
@@ -93,6 +95,7 @@ function showState(data){
   $('form-name').textContent=data.form?`${data.form.name} controls`:'Form controls';
   $('form-tip').textContent=data.form?.hint||'';
   $('random-form').disabled=role!=='dad'||!!data.quiz||!kids?.canTransform();
+  $('monsters').disabled=role!=='dad'||!!data.quiz||!kids?.monsters.available();
   $('exit-bullet').hidden=role!=='dad'||!data.jet||data.vehicle!=='bullet';$('exit-bullet').disabled=!!data.quiz;
   if(role==='dad'){$('skip').hidden=!data.quiz;$('questions').disabled=!!data.quiz||!kids?.playable()||engine.paused;$('jet').disabled=$('questions').disabled||!!data.jet;$('regroup').disabled=!!data.jet;}
 }
@@ -121,9 +124,9 @@ function makeConnection(code){
     onStream:stream=>{const v=$('remote-video');if(v.srcObject===stream)return;v.srcObject=stream;v.muted=true;v.onloadeddata=()=>{$('screen-message').hidden=true;};v.play().catch(error=>{if(error.name!=='AbortError')notice('Tap Sound on to start the game video.');});},
     onData:(data,from)=>{
       if(role==='dad'){
-        if(data.type==='heart'&&from==='michelle'){if(!learning.round)kids.sendHeart(from);broadcast();}
-        else if(data.type==='super-power'&&!learning.round){kids.levelPowers.launch(from);broadcast();}
-        else if(data.type==='input'&&!learning.round)kids.input(from,data);
+        if(data.type==='heart'&&from==='michelle'){if(!blocked())kids.sendHeart(from);broadcast();}
+        else if(data.type==='super-power'&&!blocked()){kids.levelPowers.launch(from);broadcast();}
+        else if(data.type==='input'&&!blocked())kids.input(from,data);
         else if(data.type==='answer'||data.type==='next')questionAction(data,from);
       }else if(data.type==='unlock-tablet'&&role==='jj')kidLock.unlock();
       else if(data.type==='state')showState(data);
@@ -171,6 +174,7 @@ async function join(event){
 async function save(announce=true){if(!engine)return;try{await storage.put('save',engine.snapshot());if(announce)notice('Adventure saved on Dad’s device.');}catch{notice('Save failed. Browser storage may be full or unavailable.');}}
 async function load(){if(!engine)return;try{const saved=await storage.get('save');if(!saved){notice('No saved adventure on this device yet.');return;}engine.restore(saved);engine.weapons.equipped=[0,0];engine.resetWorld();learning.skip();kids.reset({keepJet:true,keepPowers:true});clearInput();broadcast();notice('Saved adventure loaded.');}catch(error){notice('Could not load save: '+error.message);}}
 function leave(){
+  if($('monster-menu').open)closeMonsters();
   kidLock.unlock();
   if(engine)save(false);clearInput();cancelAnimationFrame(raf);connection?.close();media?.getTracks().forEach(t=>t.stop());audio?.close();wakeLock?.release().catch(()=>{});stopQuestionAudio();quiz.render(null);quiz.setConnected(true);
   $('remote-video').srcObject=null;role=null;engine=null;kids=null;connection=null;audio=null;media=null;remoteQuiz=null;learning.skip();accumulator=0;localSound=false;jetMode=false;delete document.body.dataset.jet;
@@ -182,6 +186,60 @@ for(const button of document.querySelectorAll('[data-role]'))button.onclick=()=>
 };
 $('join-form').onsubmit=join;$('questions').onclick=()=>startQuestions();$('jet').onclick=()=>startQuestions('jet');$('skip').onclick=skip;$('quiz-skip').onclick=skip;$('save').onclick=()=>save();$('load').onclick=load;$('leave').onclick=leave;
 $('regroup').onclick=()=>{if(kids){for(const k of Object.values(kids.kids)){kids.release(k.role);kids.regroup(k);}notice('The crew is back beside Mario.');}};
+const monsterMenu=$('monster-menu');
+let wasPaused=false;
+function closeMonsters(){
+  monsterMenu.close();
+  engine.paused=wasPaused;
+  clearInput();draw();broadcast();
+}
+function spawnButton(key,spec){
+  const swarm=!!spec.kinds,button=document.createElement('button');
+  button.dataset.spawn=key;
+  button.style.setProperty('--monster-color',swarm?'#ffd775':spec.color);
+  const icon=document.createElement('canvas');
+  icon.width=56;icon.height=44;icon.setAttribute('aria-hidden','true');
+  const g=icon.getContext('2d');
+  if(swarm){
+    const kinds=key==='chaos'?['bat','king','slime']:spec.kinds;
+    drawMonster(g,kinds[0],12,15);
+    drawMonster(g,kinds[2],44,15,9,-1);
+    drawMonster(g,kinds[1],28,key==='chaos'?27:30);
+  }else{
+    g.translate(28,22);
+    if(key!=='king')g.scale(1.6,1.6);
+    drawMonster(g,key,0,0);
+  }
+  const label=document.createElement('span'),hint=document.createElement('small');
+  label.textContent=spec.name;
+  hint.textContent=swarm?spec.count+' monsters':spec.hint;
+  label.append(hint);button.append(icon,label);
+  button.onclick=()=>{
+    if(role==='dad'&&monsterMenu.open&&kids.monsters.spawn(key))closeMonsters();
+  };
+  $(swarm?'swarm-list':'monster-list').append(button);
+}
+for(const [key,spec] of Object.entries({...MONSTERS,...SWARMS}))spawnButton(key,spec);
+$('monsters').onclick=()=>{
+  if(role!=='dad'||blocked()||!kids?.monsters.available())return;
+  wasPaused=engine.paused;engine.paused=true;
+  clearInput();kids.release('jj');kids.release('michelle');
+  const count=kids.monsters.count;
+  $('clear-monsters').disabled=!count;
+  $('monster-tip').textContent=count
+    ?count+' of '+LIMIT+' in play or on the way. Clear all removes only yours.'
+    :'Game paused. Pick one to send in, then stomp it or let the kids shoot!';
+  for(const button of monsterMenu.querySelectorAll('[data-spawn]')){
+    button.disabled=count+(SWARMS[button.dataset.spawn]?.count??1)>LIMIT;
+  }
+  monsterMenu.showModal();broadcast();
+};
+$('close-monsters').onclick=closeMonsters;
+monsterMenu.oncancel=e=>{e.preventDefault();closeMonsters();};
+$('clear-monsters').onclick=()=>{
+  if(role!=='dad'||!monsterMenu.open)return;
+  kids.monsters.clear();closeMonsters();
+};
 $('random-form').onclick=()=>{
   if(role!=='dad'||blocked()||!kids?.deliverHeartPower())return;
   draw();broadcast();notice(`You became ${engine.forms.form.name}! Open Form controls for its abilities.`);
