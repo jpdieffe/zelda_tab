@@ -1,4 +1,4 @@
-import {animalFor} from './animals.js';
+import {animalFor,HOUSEHOLD} from './animals.js';
 import {comboAttack,COMBO,newAnimalAttack,attackContact} from './animal-animation.js';
 import {put,word,companionMinY} from './native-memory.js';
 import {SPECIALS,advanceSpecial,drawSpecial} from './animal-specials.js';
@@ -76,7 +76,7 @@ export class AnimalCombat{
    const p=actor(e,role);if(!e.powers[role]||!e.connected[role]||p.dead||p.respawn||e.animalForms[role]!==cast.animal||cast.level!==e.world.level){delete this.casts[role];continue;}
    cast.elapsed+=dt;if(cast.elapsed<attackContact('special'))continue;
    const spec=SPECIALS[cast.animal],mouth=animalFor(cast.animal).mouth;
-   if(['sonic','flame','honey'].includes(spec.shape))playPowerSound(e.gm?.Module?.AL?.currentCtx,spec.shape);
+   if(HOUSEHOLD[cast.animal]||['sonic','flame','honey'].includes(spec.shape))playPowerSound(e.gm?.Module?.AL?.currentCtx,spec.shape);
    const [muzzle,height]=mouth;
    this.projectiles.push({...spec,...cast,role,muzzle,origin:cast.x,x:cast.x+cast.face*muzzle,
     z:cast.z-height,age:0,life:1.28,hits:new Set()});

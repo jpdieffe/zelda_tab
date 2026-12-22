@@ -1,8 +1,8 @@
 import {TURTLE_WEAPONS} from './turtle-weapons.js';
-import {ANIMALS} from './animals.js';
+import {ANIMALS,HOUSEHOLD} from './animals.js';
 import {QuestionDeck} from '../learning.js?v=20261124-1';
 export const WHEEL_REWARDS=[...Object.keys(ANIMALS),...Object.keys(TURTLE_WEAPONS),'heal','ambush'];
-export const REWARD_ICONS=['🐢','🦖','🦄','🐉','🐅','🔥','🦍','🦕','🔺','💎','🌿','🦖','🦅','🦣','🐯','🐺','🐻','🐍','🐙','🐾','🐊','🦂','🦘','🦉','🦖','🦕','🦕','🦖','🦖',...Object.values(TURTLE_WEAPONS).map(w=>w.icon),'❤️','💀'];
+export const REWARD_ICONS=['🐢','🦖','🦄','🐉','🐅','🔥','🦍','🦕','🔺','💎','🌿','🦖','🦅','🦣','🐯','🐺','🐻','🐍','🐙','🐾','🐊','🦂','🦘','🦉','🦖','🦕','🦕','🦖','🦖',...Object.values(HOUSEHOLD).map(h=>h.icon),...Object.values(TURTLE_WEAPONS).map(w=>w.icon),'❤️','💀'];
 export const rewardName=id=>TURTLE_WEAPONS[id]?.name||ANIMALS[id]?.name||({heal:'Full team health',ambush:'30-second enemy ambush'})[id];
 export const SPIN_SECONDS=3.4;
 export const MAX_SPINS=5;

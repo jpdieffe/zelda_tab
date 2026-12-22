@@ -11,6 +11,14 @@ export async function loadAnimalSprites(ids=Object.keys(SPRITE_ASSETS)){
   await pending.get(id);
  }));
 }
+// Center the whole first pose inside the wheel tile, independent of the
+// gameplay foot position or the much wider attack poses in the same sheet.
+export function drawFormIcon(c,id){
+ const {x,y,w,h}=SPRITE_ASSETS[id].frames[0];
+ const scale=40/Math.max(w,h);
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ c.drawImage(images.get(id),x,y,w,h,22-w*scale/2,22-h*scale/2,w*scale,h*scale);
+}
 export function drawIllustratedAnimal(c,id,p,time,pose={}){
  const image=images.get(id),asset=SPRITE_ASSETS[id];if(!image||!asset)return false;
  if((id==='phoenix'||id==='pterodactyl'||id==='owl')&&pose.kind==='idle')pose={kind:'walk',walk:time*.65};

@@ -35,6 +35,13 @@ export const SPECIALS={
  pachycephalosaurus:special('quake',455,38,quake),
  carnotaurus:special('lava',410,43,lava),
  dilophosaurus:special('acid',430,42,acid),
+ toaster:special('toast',465,42,toastStorm,'fan'),
+ washer:special('socks',365,45,sockCyclone,'wave'),
+ vacuum:special('bunnies',405,39,dustBunnies,'wave'),
+ paper:special('ribbon',605,38,paperRoll),
+ duck:special('quack',460,42,quack,'pulse'),
+ fan:special('gust',665,45,paperGale,'fan'),
+ clock:special('ring',570,40,alarm,'pulse'),
 };
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const tau=Math.PI*2;
@@ -107,6 +114,91 @@ function glint(c,x,y,r,color='#fffad8'){
 function curve(length,fn){
  const points=[];for(let x=0;x<length;x+=3)points.push([x,fn(x)]);
  points.push([length,fn(length)]);return points;
+}
+
+// Household specials share the same forward-only collision lanes as the animals.
+function toastStorm(c,l,t){
+ for(let i=0;i<9;i++){
+  const f=(t*1.55+i/9)%1,x=l*f,y=f*(i%3-1)*37-19*Math.sin(f*Math.PI)+f*16;
+  const a=t*8+i;
+  line(c,'#ff8d36',5,[[x-19,y+2],[x,y]]);
+  glint(c,x-15,y+7,3,'#fff599');
+  c.save();c.translate(x,y);c.rotate(a);
+  const crust=[[-10,12],[-10,-4],[-13,-7],[-12,-12],[-5,-15],[6,-15],[12,-12],[13,-7],[10,-4],[10,12]];
+  poly(c,'#ffc868',crust,'#793215',6);poly(c,'#ffdda0',crust,'#f58530',3);
+  c.fillStyle='#fff765';c.fillRect(-6,-6,12,10);c.fillStyle='#fff';c.fillRect(-6,-6,12,2);
+  c.restore();
+ }
+}
+function sockCyclone(c,l,t,p){
+ const base=-p.z;
+ for(let i=0;i<11;i++){
+  const angle=t*13+i*.8,r=12+i*3.2,x=l-28+Math.sin(angle)*9,y=base-5-i*8;
+  oval(c,x,y,r,7,'#8b7dff70',i%2?'#bbdaff':'#ffdeff',2);
+  if(i%2)continue;
+  c.save();c.translate(x+Math.cos(angle)*r,y+7*Math.sin(angle));c.rotate(angle);
+  poly(c,['#ff5792','#fff155','#5af5dc'][i%3],[[-6,-13],[6,-13],[6,1],[13,4],[13,10],[5,12],[-6,8]],'#432267',3);
+  line(c,'white',3,[[-5,-9],[5,-9]]);c.restore();
+  oval(c,x-r,base-8-(i*17+t*89)%87,5,5,'#8dcaff70','#eafaff',1.5);
+ }
+}
+function dustBunnies(c,l,t,p){
+ for(let i=0;i<4;i++){
+  const x=l-i*40;if(x<0)break;
+  const hop=Math.abs(Math.sin(t*9-i*1.6)),y=-p.z-17-hop*43;
+  oval(c,x,-p.z,18-hop*6,4,'#1b183877');
+  for(let j=0;j<4;j++)if(x>17+j*8)oval(c,x-24-j*8,y+(j%2-.5)*12,8-j,5-j,'#ddf5ffac');
+  for(const s of [-1,1])oval(c,x+s*7-4,y-18,6,14,'#f0e6ff','#604683',2,s*.33-.35);
+  for(let j=0;j<7;j++)oval(c,x+Math.cos(j*tau/7)*12,y+Math.sin(j*tau/7)*8,8,8,'#dbc7f7','#604683',2);
+  oval(c,x,y,17,13,'#f9edff');
+  for(const s of [-1,1])oval(c,x+4+s*6,y,2,4,'#372452');
+  oval(c,x+4,y+4,3,2,'#ef71b0');
+ }
+}
+function paperRoll(c,l,t){
+ // A continuous, perforated sheet spools off a rolling cardboard core.
+ const y=x=>Math.sin(x*.069-t*15)*Math.min(24,x*.52);
+ const ribbon=curve(l,y);
+ line(c,'#5245c6',22,ribbon);line(c,'#b4d9ff',18,ribbon);line(c,'white',13,ribbon);
+ for(let x=(t*180)%27;x<l;x+=27){
+  for(const dy of [-6,0,6])line(c,'#868ada',1.5,[[x,y(x)+dy-1],[x,y(x)+dy+1]]);
+ }
+ oval(c,l,y(l),18,18,'white','#5245c6',3);oval(c,l,y(l),8,8,'#b37651','#805339',2);
+ glint(c,l+13*Math.cos(t*18),y(l)+13*Math.sin(t*18),6,'#ffca42');
+}
+function quack(c,l,t,p){
+ for(let i=0;i<4;i++){
+  const age=t-i*.19;if(age<0||age>.64)continue;
+  const x=age*p.speed,y=10*Math.sin(t*16+i*3);
+  oval(c,x,0,20,38,'#12edff32','#0cbbe4',5);oval(c,x,0,17,35,null,'#d3ffff',2);
+  for(let j=0;j<7;j++)oval(c,x-9-j*5,Math.cos(t*9+j*5)*30,2+j%4,2+j%4,'#8becfedd','white');
+  oval(c,x,y+6,15,10,'#ffe531','#bb6713',2);
+  oval(c,x+6,y-5,10,10,'#ffef41','#bb6713',2);
+  oval(c,x+16,y-3,6,3,'#ff701a');oval(c,x+9,y-7,1.8,2.5,'#221934');
+ }
+}
+function paperGale(c,l,t){
+ for(let i=0;i<8;i++){
+  const lane=i-3.5,fly=x=>Math.min(1,x/75)*(lane*10+6*Math.cos(t*11+x/22+i));
+  line(c,i%2?'#70ffd1a1':'#e6ffaffa',2.5,curve(l,fly));
+  const x=(t*1.85+i*.387)%1*l,y=fly(x);
+  poly(c,'#fffde8',[[x-13,y-11],[x+22,y],[x-12,y+10],[x-6,y]],'#2783a8',2.5);
+  poly(c,'#7acffe',[[x-6,y],[x+18,y],[x-4,y+6]]);
+ }
+}
+function alarm(c,l,t,p){
+ for(let i=0;i<4;i++){
+  const age=t-i*.19;if(age<0||age>.64)continue;
+  const x=p.speed*age,tilt=Math.sin(age*36)*.45;
+  for(const s of [-1,1]){
+   const points=[[x-14,s*19],[x+2,s*29],[x-5,s*34],[x+12,s*43]];
+   line(c,'#ff3569',7,points);line(c,'#fff37d',3,points);
+  }
+  c.save();c.translate(x,0);c.rotate(tilt);
+  oval(c,0,10,6,6,'#ff6d34','#80304b',2);
+  poly(c,'#ffcf32',[[-18,10],[-12,2],[-10,-10],[-4,-15],[4,-15],[10,-10],[12,2],[18,10]],'#8a284e',3);
+  line(c,'#fff599',3,[[-13,6],[12,6]]);glint(c,-6,-6,5);c.restore();
+ }
 }
 function flames(c,l,t){
  // Interlocking tongues of red fire grow outward and curl up at the tips.

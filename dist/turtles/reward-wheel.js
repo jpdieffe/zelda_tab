@@ -2,7 +2,7 @@ import {QuestionView} from '../question-view.js';
 import {WHEEL_REWARDS,REWARD_ICONS,rewardName,SPIN_SECONDS} from './rampage-questions.js';
 import {TURTLE_WEAPONS,drawWeaponIcon} from './turtle-weapons.js';
 import {SPRITE_ASSETS} from './sprite-assets.js';
-import {loadAnimalSprites,drawIllustratedAnimal} from './illustrated-animals.js';
+import {loadAnimalSprites,drawFormIcon} from './illustrated-animals.js';
 const canRespin=q=>q?.phase==='reveal'&&q.wheel.spins<q.wheel.limit;
 export class RewardQuestionView extends QuestionView{
  constructor(answer,next,respin){
@@ -62,7 +62,7 @@ export class RewardQuestionView extends QuestionView{
     const canvas=document.createElement('canvas');canvas.width=canvas.height=132;
     const c=canvas.getContext('2d');c.scale(3,3);
     if(TURTLE_WEAPONS[id])drawWeaponIcon(c,id);
-    else{c.scale(.16,.16);drawIllustratedAnimal(c,id,{x:69,y:128,face:1},0,{kind:'idle'});}
+    else drawFormIcon(c,id);
     canvas.setAttribute('aria-label',rewardName(id));this.disc.children[i].replaceChildren(canvas);
    }
    if(this.phase==='reveal')this.showPrize(this.index);

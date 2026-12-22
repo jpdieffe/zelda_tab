@@ -1,4 +1,13 @@
 // Shared by the host, guest controls and question rewards.
+export const HOUSEHOLD={
+ toaster:{name:'Pop-up Toaster',melee:'CRUST CRUSH',special:'TOAST STORM',effect:'toast',icon:'🍞',damage:16,mouth:[9,76],color:'#56ffe0'},
+ washer:{name:'Washing Machine',melee:'SPIN SLAM',special:'SOCK CYCLONE',effect:'socks',icon:'🧦',damage:18,mouth:[19,40],color:'#c3afff'},
+ vacuum:{name:'Vacuum Cleaner',melee:'HOSE BOP',special:'DUST BUNNIES',effect:'bunnies',icon:'🐰',damage:16,mouth:[46,62],color:'#ff7059'},
+ paper:{name:'Toilet Roll',melee:'ROLL OVER',special:'TP TORNADO',effect:'ribbon',icon:'🧻',damage:14,mouth:[41,46],color:'#c7ecff'},
+ duck:{name:'Rubber Duck',melee:'BILL BASH',special:'QUACK ATTACK',effect:'quack',icon:'🦆',damage:16,mouth:[30,58],color:'#ffdd52'},
+ fan:{name:'Desk Fan',melee:'FAN SLAP',special:'PAPER GALE',effect:'gust',icon:'🌬️',damage:14,mouth:[43,61],color:'#baff59'},
+ clock:{name:'Alarm Clock',melee:'BELL BONK',special:'WAKE UP!',effect:'ring',icon:'⏰',damage:18,mouth:[24,75],color:'#ff669e'},
+};
 export const ANIMALS={
  ninja:{name:'Giant ninja turtle',melee:'ATTACK',special:'',effect:'native',damage:8,cooldown:0,color:'#91ef89',native:true},
  trex:{name:'T-rex',melee:'BITE',special:'METEOR RUSH',effect:'fire',damage:12,cooldown:.55,mouth:[47,61],color:'#ffb34f'},
@@ -29,6 +38,7 @@ export const ANIMALS={
  pachycephalosaurus:{name:'Pachycephalosaurus',melee:'HEADBUTT',special:'QUAKE',effect:'quake',damage:20,mouth:[37,40],color:'#a0b2ff'},
  carnotaurus:{name:'Carnotaurus',melee:'HORN BASH',special:'LAVA BURST',effect:'lava',damage:18,mouth:[43,47],color:'#ff8256'},
  dilophosaurus:{name:'Dilophosaurus',melee:'CLAW RUSH',special:'ACID RAIN',effect:'acid',damage:16,mouth:[48,65],color:'#ccfa56'},
+ ...HOUSEHOLD,
 };
 for(const [id,[swarm,palette]]of Object.entries({"trex":["fang",["#ff693d","#ffe761","#ff78d1"]],"unicorn":["star",["#ff8ed4","#9cf3ff","#d5a2ff"]],"dragon":["serpent",["#55ecb5","#ffc26e","#f979de"]],"tiger":["bolt",["#73f1ff","#ffe77a","#e68cff"]],"phoenix":["wing",["#ff795c","#ffdf7a","#ff7aca"]],"gorilla":["gem",["#81cbff","#b4a1ff","#ffcd7f"]]})){Object.assign(ANIMALS[id],{swarm,palette,cooldown:2.6});}
 for(const a of Object.values(ANIMALS))if(!a.native)a.cooldown=7;

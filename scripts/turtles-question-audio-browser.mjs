@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {recordings} from '../dist/question-recordings.js';
+import {HOUSEHOLD} from '../dist/turtles/animals.js';
+import {WHEEL_REWARDS} from '../dist/turtles/rampage-questions.js';
 const spokenFiles=Object.fromEntries(Object.entries(recordings).map(([text,file])=>[file,text]));
 import {chromium} from 'playwright';
 import {serve} from './serve.mjs';
@@ -50,6 +52,15 @@ try{
   await page.waitForFunction(()=>spoken.at(-1)==='Michelle, what is 12 plus 4?');
   await page.locator('#sound').click();assert.equal(await page.evaluate(()=>spoken.at(-1)),'Michelle, what is 12 plus 4?');
   await page.screenshot({path:`test-results/turtles-question-audio-${mode}.png`});
+  if(mode==='recordings'){
+   for(const [id,form] of Object.entries(HOUSEHOLD))for(const name of ['JJ','Michelle']){
+    const role=name.toLowerCase(),speech=name+' won '+form.name+'!';
+    await deliver({...question,token:role+id,phase:'reveal',kind:'wheel',name,role,prompt:form.name,speech,
+     choices:[],feedback:speech,wheel:{spins:1,limit:5,index:WHEEL_REWARDS.indexOf(id)},next:'Keep it!'});
+    await page.waitForFunction(s=>spoken.at(-1)===s,speech);
+   }
+   console.log('PASS all fourteen household prize announcements played on JJ’s tablet');
+  }
   await deliver(null);await page.locator('#quiz-panel').waitFor({state:'hidden'});assert.ok(await page.evaluate(()=>stops)>stops);
   assert.deepEqual(errors,[]);await page.close();console.log(`PASS ${mode}: join enables voice, both children read on JJ's tablet, Hear again and Sound retry, repeated states stay quiet`);
  }

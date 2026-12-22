@@ -15,7 +15,7 @@ const $=id=>document.getElementById(id),roles={dad:'Dad · Raphael',jj:'JJ · Le
 export const session={role:null,connection:null,engine:null,state:null,connected:false,lastState:0};
 let vector={x:0,y:0},attackHeld=false,previous=0,lastBroadcast=0,loading=0,wakeLock=null,saving=false,resetting=false,updating=false;
 const releaseId=document.documentElement.dataset.release;
-for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Dad’s health · '+(releaseId?.slice(-6)||'preview');
+for(const label of document.querySelectorAll('[data-game-version]'))label.textContent='Household heroes · '+(releaseId?.slice(-6)||'preview');
 const keyboard=new Set(),query=new URLSearchParams(location.search);
 for(const event of ['selectstart','contextmenu'])document.addEventListener(event,e=>{if(e.target.closest?.('button,.controls'))e.preventDefault();});
 function show(id){for(const v of ['home','join','game'])$(v).hidden=v!==id;}
@@ -217,7 +217,7 @@ function ui(){
  powerButton.querySelector('small').textContent=specialWait?`CHARGING ${Math.ceil(specialWait)}s`:animal.special;powerButton.dataset.effect='blue';
  powerButton.style.setProperty('--charge',`${100*(1-specialWait/7)}%`);
  powerButton.setAttribute('aria-label',specialWait?`${animal.special} recharging: ${Math.ceil(specialWait)} seconds`:`${animal.special} ready`);
- powerButton.querySelector('span').textContent=({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉',swarm:'✦',dash:'↯',sound:'🔊',honey:'🍯',sparks:'🎆',whirlpool:'🌀',sand:'🌪',punch:'🥊',snow:'❄',tide:'🌊',aurora:'🌌',quake:'⛰',lava:'🌋',acid:'☔'})[animal.effect]||'⚔';
+ powerButton.querySelector('span').textContent=animal.icon||({fire:'🔥',laser:'◎',lightning:'ϟ',feather:'☄',shockwave:'◉',swarm:'✦',dash:'↯',sound:'🔊',honey:'🍯',sparks:'🎆',whirlpool:'🌀',sand:'🌪',punch:'🥊',snow:'❄',tide:'🌊',aurora:'🌌',quake:'⛰',lava:'🌋',acid:'☔'})[animal.effect]||'⚔';
  const altWait=power&&!weapon?s?.meleeCooldowns?.[session.role]||0:0;
  $('attack').disabled||=altWait>0;
  $('attack').querySelector('small').textContent=power?(weapon||animal).melee+(altWait>0?' '+Math.ceil(altWait)+'s':''):'ATTACK';

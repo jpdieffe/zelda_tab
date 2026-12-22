@@ -1,4 +1,5 @@
 import {WHEEL_REWARDS} from '../dist/turtles/rampage-questions.js';
+import {HOUSEHOLD} from '../dist/turtles/animals.js';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {serve} from './serve.mjs';
@@ -33,6 +34,10 @@ try{
    assert.equal(await p.locator('#quiz-respin').isVisible(),spin<5);
    assert.equal(await p.locator('#quiz-respin').isDisabled(),spin===5);
    assert.equal(await p.evaluate(()=>__turtles.state.question.wheel.index),WHEEL_REWARDS.indexOf(prize));
+   if(HOUSEHOLD[prize]){
+    await p.locator('.reward-prize canvas[aria-label="'+HOUSEHOLD[prize].name+'"]').waitFor({state:'visible'});
+    await p.screenshot({path:'test-results/turtles-wheel-'+prize+'.png'});
+   }
    const rotation=await p.locator('.reward-disc').evaluate(d=>parseFloat(d.style.transform.slice(7)));
    assert.ok(rotation-angle>1400);angle=rotation;
    assert.deepEqual(await dad.evaluate(()=>__turtles.engine.powers),{jj:0,michelle:0});
@@ -50,6 +55,29 @@ try{
  await dad.waitForFunction(()=>!__turtles.engine.paused&&__turtles.engine.powers.jj>0&&__turtles.engine.powers.michelle>0);
  assert.deepEqual(await dad.evaluate(()=>__turtles.engine.animalForms),{jj:jjReward,michelle:michelleReward});
  }
+ if(process.argv.includes('--household')){
+  const ids=Object.keys(HOUSEHOLD);
+  for(let i=0;i<ids.length;i+=2){
+   const left=ids[i],right=ids[(i+1)%ids.length];
+   await spinFor(left,right);
+   for(const [p,id]of [[jj,left],[michelle,right]]){
+    const form=HOUSEHOLD[id];
+    await p.locator('#power-attack small').filter({hasText:form.special}).waitFor();
+    assert.equal(await p.locator('#attack small').textContent(),form.melee);
+    assert.ok((await p.locator('#power-status').textContent()).includes(form.name.toUpperCase()));
+    await p.screenshot({path:'test-results/turtles-controls-'+id+'.png'});
+   }
+   await Promise.all([jj,michelle].map(p=>p.locator('#power-attack').tap()));
+   await dad.waitForFunction(()=>__turtles.engine.animalCombat.projectiles.length===2);
+   const shots=await dad.evaluate(()=>__turtles.engine.animalCombat.projectiles.map(p=>p.shape).sort());
+   assert.deepEqual(shots,[HOUSEHOLD[left].effect,HOUSEHOLD[right].effect].sort());
+   await Promise.all([jj,michelle].map(p=>p.locator('#attack').tap()));
+   await dad.waitForFunction(()=>__turtles.engine.animalAttacks.jj?.kind==='melee'&&__turtles.engine.animalAttacks.michelle?.kind==='melee');
+   await dad.evaluate(()=>{const e=__turtles.engine;e.powers.jj=e.powers.michelle=.1;});
+   for(const p of [jj,michelle])await p.waitForFunction(()=>document.querySelector('#attack small').textContent==='ATTACK');
+   console.log('PASS wheel, controllers, specials, combos and expiry',left,right);
+  }
+ }else{
  await spinFor('dragon','octopus',{jj:['ambush','heal','bear','tiger'],michelle:['pretzel','pinkHeart','raptor','dragon']});
  assert.ok(await dad.evaluate(()=>{const e=__turtles.engine;return !e.ambush.units.length&&!e.heartWave.units.length&&!e.pretzel.boss;}));
  console.log('PASS five spins per child, only Keep it on spin five, and only accepted rewards start');
@@ -141,5 +169,6 @@ try{
  assert.ok(!(await michelle.locator('#quiz-parent-prompt').textContent()).includes('JJ'));
  await michelle.locator('#quiz-next').click();await michelle.waitForFunction(()=>__turtles.state.question.phase==='question');const answer=await dad.evaluate(()=>{const q=__turtles.engine.questions.round.questions[0];return q.choices.indexOf(q.answer);});await michelle.locator('.quiz-choice').nth(answer).click();await michelle.waitForFunction(()=>__turtles.state.question.phase==='feedback');await michelle.locator('#quiz-next').click();await michelle.waitForFunction(()=>__turtles.state.question.phase==='wheel');await dad.evaluate(()=>{__turtles.engine.questions.random=()=>.99999;});await michelle.locator('#quiz-next').click();await michelle.waitForFunction(()=>__turtles.state.question.phase==='reveal');await michelle.locator('#quiz-feedback').filter({hasText:'30-second'}).waitFor();await michelle.locator('#quiz-next').click();await dad.waitForFunction(()=>__turtles.engine.ambush.units.length===50);
  console.log('PASS Michelle solo gets only her question and spin; skull starts the 30-second wave');
+ }
  assert.deepEqual(errors,[]);
 }finally{await browser.close();server.close();}

@@ -5,10 +5,10 @@ import {NativeBossDriver,STORM_RECHARGE} from '../dist/turtles/native-boss-drive
 import {BOSSES} from '../dist/turtles/boss-info.js';
 import {PRETZEL_HP} from '../dist/turtles/pretzel-battle.js';
 import {NativeEngine} from '../dist/turtles/native-engine.js';
-import {ANIMALS} from '../dist/turtles/animals.js';
+import {ANIMALS,HOUSEHOLD} from '../dist/turtles/animals.js';
 import {playPowerSound} from '../dist/turtles/power-audio.js';
 import {SPECIALS,forwardTarget,SPECIAL_RECHARGE} from '../dist/turtles/animal-combat.js';
-import {RampageQuestions,WHEEL_REWARDS,REWARD_ICONS} from '../dist/turtles/rampage-questions.js';
+import {RampageQuestions,WHEEL_REWARDS,REWARD_ICONS,rewardName} from '../dist/turtles/rampage-questions.js';
 import {spawnNativeSoldier,syncNativeSoldier} from '../dist/turtles/native-reinforcements.js';
 import {word,put,readWorld,stateBlock} from '../dist/turtles/native-memory.js';
 import {bossBackground} from '../dist/turtles/boss-background.js';
@@ -18,6 +18,30 @@ function enemy(r,slot,x,y=180){for(const [a,n]of [[0,0x1234],[8,x],[12,y],[16,0]
 function advance(e,seconds){for(let i=0;i<Math.ceil(seconds/.02);i++)e.step(.02);}
 function answers(q){q.advance(q.token());for(const role of q.round.questions){const current=q.round.questions[q.round.index];q.answer(q.token(),current.choices.indexOf(current.answer));q.advance(q.token());}}
 function spin(e,id){e.questions.random=()=>(WHEEL_REWARDS.indexOf(id)+.5)/WHEEL_REWARDS.length;const role=e.questions.snapshot().role;e.questionAction(role,'next',e.questions.token());e.questions.step(4);e.questionAction(role,'next',e.questions.token());}
+
+test('both kids can win each of the seven household fighters and use its own special for 45 seconds',()=>{
+ const ids=['toaster','washer','vacuum','paper','duck','fan','clock'];
+ assert.deepEqual(Object.keys(HOUSEHOLD),ids);
+ assert.equal(WHEEL_REWARDS.length,42);
+ assert.equal(new Set(WHEEL_REWARDS).size,42);
+ for(const [i,id] of ids.entries()){
+  const {e}=setup(),second=ids[(i+1)%ids.length];
+  e.startQuestions();answers(e.questions);
+  spin(e,id);assert.equal(e.powers.jj,0);
+  spin(e,second);
+  for(const [role,form] of [['jj',id],['michelle',second]]){
+   assert.equal(rewardName(form),HOUSEHOLD[form].name);
+   assert.equal(REWARD_ICONS[WHEEL_REWARDS.indexOf(form)],HOUSEHOLD[form].icon);
+   assert.equal(e.snapshot().animalForms[role],form);
+   assert.equal(e.powers[role],45);
+   assert.ok(e.action(role,'power'));
+  }
+  advance(e,.5);
+  assert.deepEqual(e.animalCombat.projectiles.map(p=>p.shape),[HOUSEHOLD[id].effect,HOUSEHOLD[second].effect]);
+  e.stepPowers(45);
+  assert.deepEqual(e.powers,{jj:0,michelle:0});assert.equal(e.animalCombat.projectiles.length,0);
+ }
+});
 test('no animal or reward is selected or announced before all correct answers',()=>{const q=new RampageQuestions(()=>{throw Error('Randomness used before spin');});q.start({jj:'trex',michelle:'unicorn'},'ambush');for(const phase of ['ready','question','retry','feedback']){q.round.phase=phase;const s=JSON.stringify(q.snapshot());assert.ok(!/T-rex|unicorn|ambush|forms/.test(s));assert.deepEqual(q.round.rewards,{});}q.round.phase='ready';answers(q);assert.equal(q.round.phase,'wheel');assert.equal(q.round.result,undefined);});
 test('wheel contains every form, turtle weapons and Pretzel Ride, a red heart and a skull; every slice can be awarded only after a spin',()=>{assert.deepEqual(WHEEL_REWARDS,[...Object.keys(ANIMALS),'stomp','porcupine','pretzel','pinkHeart','heal','ambush']);assert.equal(REWARD_ICONS.length,WHEEL_REWARDS.length);for(const [index,id]of WHEEL_REWARDS.entries()){const q=new RampageQuestions(()=>(index+.5)/WHEEL_REWARDS.length);q.start(null,null,['michelle']);answers(q);const stale=q.token();q.advance(stale);assert.equal(q.round.phase,'spinning');assert.equal(q.advance(stale),null);assert.equal(q.advance(q.token()),null);assert.deepEqual(q.round.rewards,{});q.step(3.5);assert.equal(q.round.phase,'reveal');const round=q.round;assert.equal(round.result,id);assert.deepEqual(round.rewards,{});assert.deepEqual(q.advance(q.token()),['michelle']);assert.equal(round.rewards.michelle,id);assert.equal(q.round,null);}});
 test('repeat spins skip the last prize and keep the question and turn until accepted',()=>{
@@ -150,7 +174,7 @@ test('blue spells use different active areas and travel speeds, with a four-puls
  }
 });
 test('standing near an enemy does not auto-kill or heal; only attack contact does damage',()=>{const {e,r}=setup();e.powers.michelle=45;e.animalForms.michelle='unicorn';Object.assign(e.michelle,{x:100,y:180,hp:20});const t=enemy(r,0x8d0,120);e.world=readWorld(r);advance(e,.5);assert.equal(word(r,t.slot+0x46),0);assert.equal(e.michelle.hp,20);e.action('michelle','attack');advance(e,.8);assert.equal(word(r,t.slot+0x46),1);assert.equal(e.michelle.hp,20);});
-test('every animal has a distinct special and a seven-second special recharge',()=>{assert.equal(SPECIAL_RECHARGE,7);assert.equal(new Set(Object.values(SPECIALS).map(s=>s.shape)).size,28);assert.equal(new Set(Object.values(SPECIALS).map(s=>s.draw)).size,28);for(const [id,spec]of Object.entries(SPECIALS)){const {e,r}=setup();e.powers.michelle=45;e.animalForms.michelle=id;Object.assign(e.michelle,{x:30,y:180,face:1});const ahead=enemy(r,0x8d0,185),behind=enemy(r,0x940,10);e.world=readWorld(r);assert.equal(e.action('michelle','power'),true);assert.equal(e.powerCooldowns.michelle,7);advance(e,.4);assert.equal(word(r,ahead.slot+0x46),0);assert.equal(e.animalCombat.projectiles.length,0);advance(e,1.7);assert.equal(word(r,ahead.slot+0x46),1,id+' beam hits ahead');assert.equal(word(r,behind.slot+0x46),0,id+' cannot hit behind');assert.equal(word(r,ahead.slot+0x4a),64,'native engine owns HP');assert.equal(e.action('michelle','power'),false);const wait=e.powerCooldowns.michelle;e.pause(true);advance(e,2);assert.equal(e.powerCooldowns.michelle,wait);e.pause(false);advance(e,5);assert.equal(e.powerCooldowns.michelle,0);assert.equal(e.action('michelle','power'),true);assert.equal(ANIMALS[id].cooldown,7);}});
+test('every animal has a distinct special and a seven-second special recharge',()=>{assert.equal(SPECIAL_RECHARGE,7);assert.equal(new Set(Object.values(SPECIALS).map(s=>s.shape)).size,35);assert.equal(new Set(Object.values(SPECIALS).map(s=>s.draw)).size,35);for(const [id,spec]of Object.entries(SPECIALS)){const {e,r}=setup();e.powers.michelle=45;e.animalForms.michelle=id;Object.assign(e.michelle,{x:30,y:180,face:1});const ahead=enemy(r,0x8d0,185),behind=enemy(r,0x940,10);e.world=readWorld(r);assert.equal(e.action('michelle','power'),true);assert.equal(e.powerCooldowns.michelle,7);advance(e,.4);assert.equal(word(r,ahead.slot+0x46),0);assert.equal(e.animalCombat.projectiles.length,0);advance(e,1.7);assert.equal(word(r,ahead.slot+0x46),1,id+' beam hits ahead');assert.equal(word(r,behind.slot+0x46),0,id+' cannot hit behind');assert.equal(word(r,ahead.slot+0x4a),64,'native engine owns HP');assert.equal(e.action('michelle','power'),false);const wait=e.powerCooldowns.michelle;e.pause(true);advance(e,2);assert.equal(e.powerCooldowns.michelle,wait);e.pause(false);advance(e,5);assert.equal(e.powerCooldowns.michelle,0);assert.equal(e.action('michelle','power'),true);assert.equal(ANIMALS[id].cooldown,7);}});
 test('directional targeting never reverses or locks behind the launch origin',()=>{const enemies=[{hp:8,x:20,y:180},{hp:8,x:100,y:180},{hp:8,x:200,y:180}];assert.equal(forwardTarget(enemies,{x:120,y:180},1,120).x,200);assert.equal(forwardTarget(enemies,{x:80,y:180},-1,120).x,20);assert.equal(forwardTarget(enemies,{x:220,y:180},1,120),undefined);});
 test('stage changes, restore, disconnect and expired powers cancel unfinished casts',async()=>{for(const action of ['stage','restore','disconnect','expire']){const {e,r}=setup();e.powers.jj=45;e.animalForms.jj='cobra';enemy(r,0x8d0,230);e.world=readWorld(r);e.action('jj','power');assert.ok(e.animalCombat.casts.jj);if(action==='stage')put(r,0x82,1);if(action==='restore')await e.restoreFamily();if(action==='disconnect')e.connect('jj',false);if(action==='expire')e.powers.jj=.01;e.step(.02);assert.equal(e.animalCombat.casts.jj,undefined);assert.equal(word(r,0x916),0);}});
 test('every blue blast pierces a wide lane in either direction without hitting behind or bending',()=>{for(const role of ['jj','michelle'])for(const id of Object.keys(SPECIALS))for(const face of [-1,1]){const {e,r}=setup(),x=face>0?40:216;e.powers[role]=45;e.animalForms[role]=id;put(r,0x478,x);put(r,0x47c,170);put(r,0x474,face<0?0x2020:0);Object.assign(e.michelle,{x,y:170,face});const near=enemy(r,0x8d0,x+face*45,145),far=enemy(r,0x940,x+face*125,200),behind=enemy(r,0x9b0,x-face*20,170),outside=enemy(r,0xa20,x+face*80,100);e.world=readWorld(r);assert.equal(e.action(role,'power'),true);advance(e,.5);assert.equal(e.animalCombat.projectiles.length,1);const blast=e.animalCombat.projectiles[0];assert.ok(blast.size>=34);assert.equal(blast.pierce,true);advance(e,.9);assert.equal(blast.y,170,'fixed lane');assert.equal(blast.face,face);assert.equal(word(r,near.slot+0x46),1,id+' hits wide near target');assert.equal(word(r,far.slot+0x46),1,id+' pierces to far target');assert.equal(word(r,behind.slot+0x46),0);assert.equal(word(r,outside.slot+0x46),0);}});

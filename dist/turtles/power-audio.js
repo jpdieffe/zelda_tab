@@ -9,7 +9,27 @@ export function playPowerSound(mixer,kind){
   osc.connect(gain);gain.connect(mixer.gain);osc.start(start);osc.stop(start+duration+.02);
   osc.onended=()=>{osc.disconnect();gain.disconnect();};
  };
- if(kind==='sonic'){
+ if(kind==='toast'){
+  tone(0,160,940,.14,'triangle',.13);
+  tone(.08,1479,1479,.44,'sine',.075);
+  tone(.095,2200,2210,.28,'sine',.03);
+ }else if(kind==='socks'){
+  for(let i=0;i<8;i++)tone(i*.09,180+i*28,360+i*57,.15,'sine',.085);
+ }else if(kind==='bunnies'){
+  tone(0,70,235,.54,'triangle',.1);
+  for(let i=0;i<4;i++)tone(.09+i*.14,530,146,.13,'sine',.075);
+ }else if(kind==='ribbon'){
+  for(let i=0;i<10;i++)tone(i*.074,450+i*45,270,.09,'triangle',.055);
+ }else if(kind==='quack'){
+  for(let i=0;i<4;i++){
+   tone(i*.19,420,192,.14,'sawtooth',.04);
+   tone(i*.19,840,384,.14,'triangle',.054);
+  }
+ }else if(kind==='gust'){
+  tone(0,512,1650,.46,'sine',.052);tone(.37,1650,270,.34,'sine',.043);
+ }else if(kind==='ring'){
+  for(let i=0;i<4;i++)for(const hz of [988,1480])tone(i*.19,hz,hz*.99,.22,'sine',.054);
+ }else if(kind==='sonic'){
   // Four pitch sweeps follow the four visible pressure fronts.
   for(let i=0;i<4;i++){
    tone(i*.19,620-i*57,105,.29,'sawtooth',.044);

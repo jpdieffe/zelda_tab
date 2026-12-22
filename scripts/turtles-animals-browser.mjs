@@ -15,7 +15,7 @@ try{
   await (await import('/turtles/illustrated-animals.js')).loadAnimalSprites();
   const images=new Set(),combos=[];
   const gallery=document.createElement('canvas'),out=gallery.getContext('2d');
-  gallery.width=1440;gallery.height=7*207;document.body.append(gallery);
+  gallery.width=1440;gallery.height=Math.ceil(Object.keys(SPECIALS).length/4)*207;document.body.append(gallery);
   const canvas=document.createElement('canvas'),c=canvas.getContext('2d');
   canvas.width=512;canvas.height=448;
   const actor={x:61,y:172,z:0,face:1,hp:80};
@@ -51,7 +51,7 @@ try{
   }
   return {unique:images.size,combos};
  });
- assert.equal(stats.unique,28);assert.ok(stats.combos.every(n=>n===5));
- await page.locator('canvas').screenshot({path:'test-results/turtles-specials-28.png'});
- assert.deepEqual(errors,[]);console.log('PASS 28 different specials and 5 distinct combo poses per animal.');
+ assert.equal(stats.unique,35);assert.ok(stats.combos.every(n=>n===5));
+ await page.locator('canvas').screenshot({path:'test-results/turtles-specials-35.png'});
+ assert.deepEqual(errors,[]);console.log('PASS 35 different specials and 5 distinct combo poses per form.');
 }finally{await browser.close();server.close();}
