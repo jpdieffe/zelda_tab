@@ -3,8 +3,11 @@
 local C = require("base/game/constants")
 local roster = require("family/roster")
 local paths = require("family/paths")
+local copy = require("family/copy")
 local sounds = require("base/game/sounds")
 local special = {69, 79, 51} -- E, remote O, remote 3
+local mirror = {87, 80, 50} -- W, remote P, remote 2
+local defend = {68, 73, 48}
 local attack = {65, 89, 55}
 local arrows = {{38,40,37,39},{84,71,70,72},{56,53,52,54}}
 local function pressed(held, code)
@@ -61,6 +64,8 @@ local function input(m, held, index, p)
     local st = p.record.frame(p.frame).state
     local ready = p.hp > 0 and p.blink >= 0 and (st <= 5 or st == C.frame_states.defending)
                   and p.weapon ~= C.record_kinds.heavy_item and p.hit_lag >= 0
+    local dir=buttons:find("l",1,true) and -1 or buttons:find("r",1,true) and 1 or 1-p.facing*2
+    if copy.input(m,p,pressed(held,mirror[seat]),guard or pressed(held,defend[seat]),ready,dir) then return end
     if not ready then
         s.pending, s.charge, s.mana, s.pose = nil, 0, 0, nil
         return
@@ -118,6 +123,7 @@ return function(match)
                 local p = m.items[i]
                 if p and p.human then input(m,held,i,p) end
             end
+            copy.resolve(m)
             paths.step(m)
         elseif not paused then m.casts, m.strikes, m.flashes = {}, {}, {} end
         local result = step(m,held)

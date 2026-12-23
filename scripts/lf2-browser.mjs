@@ -39,12 +39,23 @@ try{
             for i=0,2 do report["seat"..i] = state.characters.slots[i].phase end
         end
         if state.active=="match" then
-            report.paused=state.match.match.paused
+            local match=state.match.match
+            report.paused=match.paused
             for i=0,2 do
-                local p=state.match.match.items[i]
-                if p then report["x"..i]=p.x_int end
+                local p=match.items[i]
+                if p then
+                    -- Start the three friends in one lane for the copy test.
+                    if not match.aligned then
+                        p.x=({190,70,310})[i+1]
+                        p.z=match.items[0].z
+                        p.x_int,p.z_int,p.facing=p.x,math.floor(p.z),i==2 and 1 or 0
+                    end
+                    report["x"..i]=p.x_int
+                    report["form"..i]=p.record.id
+                end
                 if p and p.power then report["move"..i]=p.power.label end
             end
+            match.aligned=true
         end
         engine.write_settings({version=1, probe=report})
         return result
@@ -129,7 +140,25 @@ try{
   await wait({menu:3})
   await key('a')
   await wait({active:'match'})
-  await dad.waitForTimeout(500)
+  await dad.keyboard.press('w',{delay:95})
+  await dad.screenshot({path:'test-results/lf2-mirror.png'})
+  await wait({form0:0,form1:11,form2:0,move0:'Copied Template'})
+  await dad.keyboard.down('d')
+  await dad.keyboard.press('w',{delay:95})
+  await dad.keyboard.up('d')
+  await wait({form0:1,move0:'Back to Deep'})
+  await Promise.all([tap(jj,'copy'),tap(michelle,'copy')])
+  await wait({form0:1,form1:1,form2:1})
+  await Promise.all([jj,michelle].map(async p=>{
+    const box=await p.locator('[data-key=defend]').boundingBox()
+    await p.mouse.move(box.x+box.width/2,box.y+box.height/2)
+    await p.mouse.down()
+    await p.locator('[data-key=copy]').tap()
+    await p.mouse.up()
+  }))
+  await wait({form1:11,form2:0})
+  console.log('PASS W copies a teammate, both touch players copy Dad, Defend + Copy restores everyone')
+  await dad.waitForTimeout(180)
   await Promise.all([key('e'),tap(jj,'super'),tap(michelle,'super')])
   await wait({move0:'Amber Draw',move1:'Pulse Knuckle',move2:'Ink Splash'})
   await key('F1')

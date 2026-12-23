@@ -1,6 +1,6 @@
-// Each remote can send only its own eight buttons, never arbitrary keys.
-export const buttons = ['up','down','left','right','attack','jump','defend','super']
-const seats = {jj:'TGFHYUIO',michelle:'85467903'}
+// Each remote can send only its own nine buttons, never arbitrary keys.
+export const buttons = ['up','down','left','right','attack','jump','defend','super','copy']
+const seats = {jj:'TGFHYUIOP',michelle:'854679032'}
 
 export function remoteKeys(role,emit){
   const codes = seats[role]
@@ -82,7 +82,7 @@ export function touchPad(element,send){
   }
   const pad = element.querySelector('.pad')
   pad.onpointermove = event=>{
-    if(!held.has(event.pointerId))return
+    if(!held.has(event.pointerId)||event.target.dataset.key==='copy')return
     const box = pad.getBoundingClientRect()
     const x = (event.clientX-box.left)/box.width-.5
     const y = (event.clientY-box.top)/box.height-.5

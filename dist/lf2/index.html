@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#12112b">
   <title>Little Fighter 2 · Family Arcade</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css?v=supers-1">
+  <link rel="stylesheet" href="./style.css?v=mirror-1">
   <script defer src="../vendor/peerjs.min.js"></script>
-  <script type="module" src="./app.js?v=supers-1"></script>
+  <script type="module" src="./app.js?v=mirror-1"></script>
 </head>
 <body>
   <main id="lobby">
@@ -67,6 +67,7 @@
       <div id="pad" class="pad" hidden>
         <button data-key="up" aria-label="Up">▲</button><button data-key="left" aria-label="Left">◀</button>
         <button data-key="right" aria-label="Right">▶</button><button data-key="down" aria-label="Down">▼</button>
+        <button data-key="copy" aria-label="Copy fighter">Copy</button>
       </div>
       <div id="screen">
         <canvas id="canvas" width="794" height="550" tabindex="0" aria-label="Little Fighter 2 game" hidden></canvas>
@@ -81,8 +82,8 @@
       </div>
     </div>
     <div id="tips">
-      <div id="keys"><span><kbd>← ↑ ↓ →</kbd> Move</span><span><kbd>A</kbd> Attack</span><span><kbd>S</kbd> Jump</span><span><kbd>D</kbd> Defend</span><span><kbd>E</kbd> Super</span><span><kbd>F1</kbd> Pause &amp; moves</span></div>
-      <p id="hint">Stage Mode for co-op &nbsp;·&nbsp; A to join or confirm &nbsp;·&nbsp; E, arrow, A for specials &nbsp;·&nbsp; Hold A, then release to strike &nbsp;·&nbsp; Hold D for mana</p>
+      <div id="keys"><span><kbd>← ↑ ↓ →</kbd> Move</span><span><kbd>A</kbd> Attack</span><span><kbd>S</kbd> Jump</span><span><kbd>D</kbd> Defend</span><span><kbd>E</kbd> Super</span><span><kbd>W</kbd> Copy</span><span><kbd>F1</kbd> Pause &amp; moves</span></div>
+      <p id="hint">A to join &nbsp;·&nbsp; E, arrow, A for specials &nbsp;·&nbsp; Hold A to charge &nbsp;·&nbsp; Hold D for mana &nbsp;·&nbsp; W copies a nearby fighter &nbsp;·&nbsp; D + W to return</p>
     </div>
   </main>
 </body>

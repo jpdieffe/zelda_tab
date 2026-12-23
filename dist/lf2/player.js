@@ -1,5 +1,5 @@
-import {roster,rosterModule} from './family/moves.js?v=supers-1'
-import {makeAtlas} from './family/atlas.js?v=supers-1'
+import {roster,rosterModule} from './family/moves.js?v=mirror-1'
+import {makeAtlas} from './family/atlas.js?v=mirror-1'
 
 // Same game data URL, size and digest used by OpenLF2 1.2.1's web player.
 // https://github.com/OpenLF2/OpenLF2/blob/v1.2.1/dist/web/installer-store.js
@@ -100,9 +100,9 @@ function loadPlayer(canvas,fail){
 }
 
 export async function start(canvas,bytes,fail){
-  const files = ['package.manifest','impacts.lua','seats.lua','paths.lua','powers.lua','strikes.lua','effects.lua']
+  const files = ['package.manifest','impacts.lua','seats.lua','paths.lua','copy.lua','powers.lua','strikes.lua','effects.lua']
   const mod = await Promise.all(files.map(async name=>{
-    const res = await fetch('./family/'+name+'?v=supers-1')
+    const res = await fetch('./family/'+name+'?v=mirror-1')
     if(!res.ok) throw Error('Family settings are unavailable. Reload before starting.')
     return [name,await res.text()]
   }))

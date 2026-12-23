@@ -14,7 +14,7 @@ Open [Dad’s direct play link](https://jpdieffe.github.io/zelda_tab/lf2/?role=d
 
 Dad uses the arrow keys to move, A to attack or confirm, S to jump or go back, D to defend and F1 to pause during a match. For co-op, press A on **Stage Mode**. Each player presses Attack to join, picks a fighter with left and right, then presses Attack to confirm. Once everyone is ready, choose zero computer teammates and **Fight!**.
 
-**Press F1 in a match** to see the five new moves for each active player. Press F1 again to resume. All 24 playable forms have their own set, including hidden characters when available. Enter the keys in order with quick taps. On touch screens, use Super for E, Attack for A and Defend for D.
+**Press F1 in a match** to see each player's five special moves and the shared Mirror Ball. Press F1 again to resume. All 24 playable forms have their own set, including hidden characters when available. Enter the keys in order with quick taps. On touch screens, use Super for E, Attack for A, Defend for D and Copy for W.
 
 | Input | Move | Mana |
 | --- | --- | --- |
@@ -24,6 +24,10 @@ Dad uses the arrow keys to move, A to attack or confirm, S to jump or go back, D
 | E, down, A | Down special | 16% |
 | Hold A, then release | A normal attack followed by a charged move once “Release” appears. Fill the gold bar for full power. | No extra mana |
 | Hold D | A blue aura appears after a short delay and restores mana until full. | Regenerates |
+| W | Fire Mirror Ball toward the first nearby fighter in your lane. | Free |
+| Hold D and tap W | Return to the fighter you started with. | Free |
+
+Mirror Ball copies an ally or enemy and their moves without hurting them. Your health, mana, team and controls stay yours. You can copy several fighters in a row and still return to your original form. On a touch screen, tap **Copy** in the middle of the arrow pad to fire. Hold **Defend** and tap **Copy** to return.
 
 For example, Davis fires Meteor Fists with E, right, A. Hold A for his Dragon Wake beam. John can heal nearby teammates with E, down, A. The original Defend combos remain available.
 

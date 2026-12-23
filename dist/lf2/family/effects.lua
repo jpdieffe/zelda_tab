@@ -152,13 +152,13 @@ local function guide(ctx,m)
     local left=397-width/2
     local function text(str,x,y,tint,align) font.draw(ctx,str,x,y,nil,tint,align) end
     ctx.fill(0,128,794,422,9,9,27,150)
-    ctx.fill(left-4,158,width+8,314,8,9,26)
-    ctx.fill(left-2,160,width+4,310,80,89,152)
-    ctx.fill(left,162,width,306,21,24,57)
+    ctx.fill(left-4,158,width+8,345,8,9,26)
+    ctx.fill(left-2,160,width+4,341,80,89,152)
+    ctx.fill(left,162,width,337,21,24,57)
     text("PAUSED   /   SUPER MOVES",397,175,0xffdf79,"center")
     for col,entry in ipairs(players) do
         local x,kit=left+244*(col-1),entry.kit
-        ctx.fill(x+6,201,232,196,13,16,39)
+        ctx.fill(x+6,201,232,227,13,16,39)
         ctx.fill(x+6,201,232,2,floor(kit.color/65536),floor(kit.color/256)%256,kit.color%256)
         text(({"Dad","JJ","Michelle"})[entry.i+1].." / "..kit.name,x+122,213,kit.color,"center")
         local keys=entry.i==0 and {"E","E > A","E Up A","E Dn A","Hold A"}
@@ -169,12 +169,16 @@ local function guide(ctx,m)
             text(kit[j].title,x+75,y,0xffffff)
             text((paths.cost[j]/5).."%",x+230,y,0x85d4ff,"right")
         end
+        text(entry.i==0 and "W" or "Copy",x+13,385,0xffdc79)
+        text("Mirror Ball",x+75,385,0xffffff)
+        text("0%",x+230,385,0x85d4ff,"right")
+        text(entry.i==0 and "D + W to return" or "Defend + Copy to return",x+122,406,0x8affee,"center")
     end
     local legend=#players>1 and "> = Left or Right    * = Super    A = Attack" or "> = Left or Right"
     if #players==1 and players[1].i~=0 then legend="* Super   > Side   A Attack" end
-    text(legend,397,404,0xc2ccff,"center")
-    text("Hold Defend to refill MP",397,425,0x85d4ff,"center")
-    text("F1   Resume",397,446,0xffdc79,"center")
+    text(legend,397,435,0xc2ccff,"center")
+    text("Hold Defend to refill MP",397,456,0x85d4ff,"center")
+    text("F1   Resume",397,477,0xffdc79,"center")
 end
 
 return function(screen)
@@ -206,7 +210,13 @@ return function(screen)
         end
         for _,e in ipairs(view.items) do
             local p=m.items[e.index]
-            if p and p.power then aura(ctx,p.power,m.frame_number,e.x-view.camera,e.z+e.y,e.z) end
+            if p and p.power then
+                aura(ctx,p.power,m.frame_number,e.x-view.camera,e.z+e.y,e.z)
+                local o=p.orb
+                if o then
+                    sprite(ctx,art.mirror,o.age,o.origin+o.dir*o.travel-view.camera,o.z+o.y,o.dir)
+                end
+            end
         end
         ctx.clip()
         for i=0,2 do

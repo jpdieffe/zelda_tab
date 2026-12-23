@@ -4,7 +4,7 @@
 const size=96, frames=6, tau=Math.PI*2
 const white='#fffef1', ink='#191539'
 const shared=['slash','ring','pillar','beam','focus','spark','seal','streak',
-  'dragon','firebird','impact','thunder','bind','blessing','gale']
+  'dragon','firebird','impact','thunder','bind','blessing','gale','mirror']
 
 function paint(ctx,icon,light,dark,frame){
   const angle=tau*frame/frames, wave=Math.sin(angle)
@@ -50,6 +50,19 @@ function paint(ctx,icon,light,dark,frame){
     }
   }
   switch(icon){
+    case 'mirror':
+      // Two orbiting reflections and a short, forked wake.
+      path('M-40 -5L-9 -10V9L-36 6L-19 1Z','#7752d1')
+      shine('M-34 -4L-8 -5V1Z')
+      oval(0,0,15,15,'#392a82','#79f9fc',2)
+      oval(0,0,12,12,'#6e79ee','#ecfaff',1)
+      repeat(2,angle/2,i=>{
+        path('M-11 0A11 11 0 0 1 11 0Q6 10 0 0T-11 0',i?'#54f1db':'#db9aff')
+        oval(6,0,2,2,white)
+      })
+      path('M-10 -4Q-6 -14 5 -10Q-4 -9 -10 -4',white)
+      star(10+wave,-10,5+wave*2)
+      break
     case 'blade':
       ctx.rotate(-.24+wave*.14)
       blade('M-18 -41Q51 -16 6 35L-18 43Q19 4 -18 -41')

@@ -11,11 +11,46 @@ const probe=`
     local objects=require("base/game/objects")
     local combat=require("base/game/combat")
     local paths=require("family/paths")
+    local copy=require("family/copy")
     local roster=require("family/roster")
     local catalog=require("base/game/catalog")
     local tested=0
+    local function verifyCopy(fighter)
+        local m={items={},camera=0}
+        local p=item.create(objects.record(m,fighter.id))
+        local ally=item.create(objects.record(m,fighter.id==1 and 2 or 1))
+        local enemy=item.create(objects.record(m,30))
+        m.items[0],m.items[1],m.items[20]=p,ally,enemy
+        p.team,ally.team,enemy.team=1,1,5
+        p.x_int,p.z_int,p.hp,p.mp=300,380,235,64
+        p.power={kit=roster[fighter.id]}
+        local original=p.record
+        local function shot(dir,guard)
+            for t=1,16 do
+                copy.input(m,p,t==1,guard,true,dir)
+                copy.resolve(m)
+            end
+            assert(not p.orb and p.hp==235 and p.mp==64 and p.team==1)
+            assert(ally.hp==500 and enemy.hp==500 and p.power.kit==roster[p.record.id])
+        end
+        -- Miss a distant target, a fighter in another lane, and one behind.
+        ally.x_int,ally.z_int,enemy.x_int,enemy.z_int=550,380,370,450
+        shot(1,false)
+        assert(p.record==original and not p.originalForm)
+        ally.x_int,enemy.z_int=220,380
+        shot(-1,false)
+        assert(p.record==ally.record and p.originalForm.record==original)
+        ally.x_int=440
+        shot(1,false)
+        assert(p.record==enemy.record and p.originalForm.record==original)
+        shot(1,true)
+        assert(p.record==original and not p.originalForm)
+        shot(1,true)
+        assert(p.record==original and not p.originalForm)
+    end
     local function verifyKit(fighter)
         local kit=assert(roster[fighter.id],"Missing kit: "..fighter.name)
+        verifyCopy(fighter)
         for choice=1,5 do
             local m={items={},camera=0,mode=constants.modes.stage}
             local p=item.create(objects.record(m,fighter.id))
@@ -68,6 +103,18 @@ const probe=`
                     local other=m.items[i]
                     if other and other.record.kind==0 then other.x,other.x_int=730,730 end
                 end
+                -- A stationary opponent in the otherwise empty fourth slot
+                -- lets the keyboard test copy and use a hidden fighter.
+                if p.orb and not m.items[3] then
+                    local target=item.create(objects.record(m,30))
+                    target.team,target.owner=constants.teams.enemies,3
+                    target.x,target.z=p.orb.origin+p.orb.dir*137,p.orb.z
+                    target.x_int,target.z_int=target.x,target.z
+                    m.items[3]=target
+                elseif not p.orb and m.items[3] then
+                    assert(m.items[3].hp==500)
+                    m.items[3]=nil
+                end
                 r.label=p.power.label
                 r.mp,r.spent,r.charge,r.mana=p.mp,p.mp_spent,p.power.charge,p.power.mana
                 r.fighter=p.record.id
@@ -115,6 +162,7 @@ try{
   await tap('a');await wait({menu:3});await tap('a')
   await wait({active:'match',tested:120,fighter:11})
   console.log('PASS all 120 techniques hit an enemy, credit the player, spare allies and expire')
+  console.log('PASS all 24 fighters miss, copy ally and enemy, then return to their original form')
   await page.waitForTimeout(2100)
   for(const [arrow,label,cost] of [[null,'Pulse Knuckle',60],['ArrowRight','Meteor Fists',90],
     ['ArrowUp','Sky Hammer',100],['ArrowDown','Gravity Palm',80],['ArrowLeft','Meteor Fists',90]]){
@@ -156,6 +204,17 @@ try{
   const before=await state()
   await tap('d');await tap('ArrowRight');await tap('a')
   assert.equal((await state()).spent-before.spent,40,'native Davis blast')
+  await page.waitForTimeout(800)
+  await tap('w')
+  await shot('copy')
+  await wait({fighter:30,label:'Copied Bandit'})
+  await tap('e')
+  await wait({label:'Cheap Shot'})
+  await page.keyboard.down('d')
+  await tap('w')
+  await page.keyboard.up('d')
+  await wait({fighter:11,label:'Back to Davis'})
+  console.log('PASS Davis copies Bandit, casts Cheap Shot and reverts with D + W')
   assert.deepEqual(errors,[])
   console.log('PASS E, all directions, hold Defend, charged attack, pause and original combo')
 }finally{await browser.close();server.close()}
