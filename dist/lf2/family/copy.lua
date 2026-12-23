@@ -52,6 +52,7 @@ local function change(m,p,nextForm)
     for i in ipairs(p.sequences) do p.sequences[i]=C.combo_states.idle end
     s.kit=roster[p.record.id]
     s.pending,s.charge,s.mana,s.pose=nil,0,0,nil
+    s.steel,s.source,s.weapon=nil,nil,nil
     s.label,s.labelTime=(restore and "Back to " or "Copied ")..s.kit.name,38
     paths.flash(m,p,s,"seal")
     sounds.effect(m,p.x_int,8)

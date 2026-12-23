@@ -53,7 +53,10 @@ try{
                     report["x"..i]=p.x_int
                     report["form"..i]=p.record.id
                 end
-                if p and p.power then report["move"..i]=p.power.label end
+                if p and p.power then
+                    report["move"..i]=p.power.label
+                    report["blade"..i]=p.power.steel
+                end
             end
             match.aligned=true
         end
@@ -160,10 +163,13 @@ try{
   console.log('PASS W copies a teammate, both touch players copy Dad, Defend + Copy restores everyone')
   await dad.waitForTimeout(180)
   await Promise.all([key('e'),tap(jj,'super'),tap(michelle,'super')])
-  await wait({move0:'Amber Draw',move1:'Pulse Knuckle',move2:'Ink Splash'})
+  await wait({move0:'Titan Blade',move1:'Pulse Knuckle',move2:'Ink Splash'})
+  await dad.waitForFunction(()=>JSON.parse(localStorage.getItem('openlf2-config')).probe.blade0>0)
   await key('F1')
   await wait({paused:true})
+  const pausedBlade=(await state()).blade0
   await dad.screenshot({path:'test-results/lf2-family-moves.png'})
+  assert.equal((await state()).blade0,pausedBlade)
   await key('F1')
   await wait({paused:false})
   console.log('PASS simultaneous desktop, tablet and phone supers and F1 move guide')
@@ -176,6 +182,7 @@ try{
   console.log('PASS independent touch combos')
   await dad.waitForTimeout(500)
   const before=await state()
+  assert.ok(before.blade0<pausedBlade && !before.blade1 && !before.blade2)
   console.log('PASS all three seats in Stage Mode',before)
   await dad.screenshot({path:'test-results/lf2-host.png'})
   await jj.screenshot({path:'test-results/lf2-tablet.png'})

@@ -31,6 +31,17 @@ Mirror Ball copies an ally or enemy and their moves without hurting them. Your h
 
 For example, Davis fires Meteor Fists with E, right, A. Hold A for his Dragon Wake beam. John can heal nearby teammates with E, down, A. The original Defend combos remain available.
 
+**Playing Deep**
+
+Tap E to charge Titan Blade. His sword grows to three times its usual length, extending normal swings and doubling their damage for 60 seconds. The gold countdown stops during pause. A fresh cast resets the timer. Changing forms ends the boost.
+
+| Keys | Deep's move |
+| --- | --- |
+| E, down, A | Earthsplitter drives the blade into the ground. Everyone nearby gets knocked back. Only enemies take damage. |
+| E, left or right, A | Flashpoint shoots the blade across the lane and snaps it back. |
+| E, up, A | Sky Arsenal raises the blade overhead and sends 27 smaller swords flying up through the ground. |
+| Hold A and release | Horizon Split sends a cutting wave forward. |
+
 The unmodified [OpenLF2 Web 1.2.1 player](https://github.com/OpenLF2/OpenLF2/releases/tag/v1.2.1) and its notices live in `dist/lf2/player/`. See the [player source and build instructions](https://github.com/OpenLF2/OpenLF2/tree/v1.2.1) and [third-party notices](dist/lf2/player/licenses/THIRD-PARTY-NOTICES.md). The family mod in `dist/lf2/family/` sets the three seats, adds the moves, selects co-op by default, replaces sharp-hit blood with normal flashes and suppresses the low-health face mark. The fighter list in `moves.js` supplies both the guide and the combat scripts. The game renders the new sprite sheet from `atlas.js` at startup. The new controls apply to live family play. OpenLF2’s original replay format has no Super key.
 
 Run `node scripts/lf2-supers.mjs` with Chrome and the local game file to check all 120 techniques, enemy and teammate collision, keyboard timing, charging, mana recovery, pause and a classic combo.

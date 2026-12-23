@@ -1,4 +1,6 @@
 local art = require("family/atlas")
+local steel = require("family/steel")
+local deep = require("family/deep")
 local paths = require("family/paths")
 local font = require("base/ui/font")
 local pictures = require("base/game/object_data")
@@ -187,20 +189,22 @@ return function(screen)
         local view=snapshot(m,buffer)
         for _,e in ipairs(view.items) do
             local p=m.items[e.index]
+            e.sword=nil
             if p.power and p.hp>0 and p.record.frame(p.frame).state<=7 then
-                e.frame=pose(p,p.power,e.frame)
+                e.frame=steel.pose(e,p,pose(p,p.power,e.frame))
             end
         end
         return view
     end
     function screen.draw(state,ctx,bounds)
-        draw(state,ctx,bounds)
+        steel.draw(state,ctx,bounds,draw,sprite)
         local m,view=state.match,state.view
         if not view or not m.casts or m.round_counter~=0 then return end
         if view.paused then guide(ctx,m);return end
         ctx.clip(0,128,794,422)
         for _,c in ipairs(m.casts) do
-            for _,n in ipairs(c.nodes) do strike(ctx,n,view.camera) end
+            if deep.owns(c) then steel.effect(ctx,c,view.camera,sprite)
+            else for _,n in ipairs(c.nodes) do strike(ctx,n,view.camera) end end
         end
         for _,f in ipairs(m.flashes or {}) do
             local x,y=f.x-view.camera,f.z+f.y-36
@@ -221,6 +225,13 @@ return function(screen)
         ctx.clip()
         for i=0,2 do
             local p=m.items[i]
+            if p and p.power and p.power.steel and not (m.items[i+4] or m.items[i+14]) then
+                local time=p.power.steel
+                local x,y=i*198+18,p.power.labelTime>0 and 89 or 69
+                ctx.fill(x,y,162,22,24,24,55,222)
+                ctx.fill(x,y+19,math.ceil(162*time/deep.duration),3,255,193,63)
+                font.draw(ctx,"Titan Blade "..math.ceil(time/30).."s",x+81,y+1,nil,0xffdf79,"center")
+            end
             if p and p.power and p.power.labelTime>0 and not (m.items[i+4] or m.items[i+14]) then
                 ctx.fill(i*198+18,69,162,20,15,23,68,216)
                 font.draw(ctx,p.power.label,i*198+99,71,nil,0xffffff,"center")

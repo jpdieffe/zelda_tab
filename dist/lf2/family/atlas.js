@@ -286,12 +286,10 @@ function paint(ctx,icon,light,dark,frame){
   }
 }
 
-// Encode a 24-bit bottom-up BMP. Black is transparent in OpenLF2. A hard
-// alpha threshold avoids antialiasing fringes against the stage artwork.
 export function makeAtlas(roster){
   const sheet=document.createElement('canvas')
-  const width=sheet.width=frames*size
-  const height=sheet.height=(roster.length+shared.length)*size
+  sheet.width=frames*size
+  sheet.height=(roster.length+shared.length)*size
   const ctx=sheet.getContext('2d',{willReadFrequently:true})
   const rows=[...roster,...shared.map(icon=>({icon}))]
   rows.forEach(({icon,light,dark},row)=>{
@@ -303,6 +301,13 @@ export function makeAtlas(roster){
       ctx.restore()
     }
   })
+  return {bmp:bitmap(ctx),layout:'return {'+shared.map((key,i)=>key+'='+(roster.length+i)).join(',')+'}'}
+}
+
+// Both sheets are a multiple of four pixels wide. Black is transparent in
+// OpenLF2. A hard alpha threshold keeps the edges of 24-bit BMPs clean.
+export function bitmap(ctx){
+  const {width,height}=ctx.canvas
   const pixels=ctx.getImageData(0,0,width,height).data
   const bmp=new Uint8Array(54+width*height*3)
   const header=new DataView(bmp.buffer)
@@ -315,5 +320,5 @@ export function makeAtlas(roster){
       bmp[j]=pixels[i+2];bmp[j+1]=pixels[i+1];bmp[j+2]=pixels[i]
     }
   }
-  return {bmp,layout:'return {'+shared.map((key,i)=>key+'='+(roster.length+i)).join(',')+'}'}
+  return bmp
 }

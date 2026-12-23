@@ -5,7 +5,7 @@ export const roster = [
   [0,'Template','ink','f3f3ff','68539b',
     'Ink Splash|burst|pull','Margin Shift|blink|echo','Paper Kite|rise|seek','Carbon Copy|twins|bind','Final Draft|beam|split'],
   [1,'Deep','blade','ffcf66','dc4631',
-    'Amber Draw|arc|break','Sundering Step|dash|echo','Moon Ladder|rise|cut','Sword Cemetery|spires|bind','Horizon Split|wave|cut'],
+    'Titan Blade|forge|steel','Flashpoint|thrust|pierce','Sky Arsenal|armory|cut','Earthsplitter|quake|break','Horizon Split|wave|cut'],
   [2,'John','rune','aa95ff','4a41cd',
     'Astral Key|orbit|ward','Prism Gate|beam|pierce','Crown of Stars|rain|restore','Haven Seal|field|heal','Rune Collapse|vortex|burst'],
   [4,'Henry','arrow','7ffed5','087783',

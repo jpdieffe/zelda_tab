@@ -11,6 +11,7 @@ const probe=`
     local objects=require("base/game/objects")
     local combat=require("base/game/combat")
     local paths=require("family/paths")
+    local deep=require("family/deep")
     local copy=require("family/copy")
     local roster=require("family/roster")
     local catalog=require("base/game/catalog")
@@ -57,16 +58,35 @@ const probe=`
             local enemy=item.create(objects.record(m,30))
             local ally=item.create(enemy.record)
             p.team,p.owner,p.x_int,p.z_int=1,0,380,380
+            p.power={kit=kit}
             enemy.team,ally.team=5,1
             m.items[0],m.items[1],m.items[20]=p,ally,enemy
             local dir=choice%2==0 and 1 or -1
             enemy.x_int,enemy.z_int=p.x_int+dir*96,p.z_int
             local c=paths.create(m,p,0,kit,kit[choice],choice,dir,1)
             m.casts={c}
+            local swords=0
+            if c.kind=="quake" then
+                local far=item.create(enemy.record)
+                m.items[21]=far
+                far.team,far.x_int,far.z_int=5,p.x_int+260,p.z_int
+                ally.x_int,ally.z_int=p.x_int-136,p.z_int-35
+            elseif c.kind=="thrust" then
+                enemy.x_int=p.x_int+dir*630
+            elseif c.kind=="armory" then
+                enemy.x_int=p.x_int-207
+            end
             for tick=1,80 do
                 paths.step(m)
                 if #m.casts==0 then break end
-                if enemy.hp==500 then
+                if c.kind=="armory" or c.kind=="thrust" or c.kind=="quake" then
+                    for _,n in ipairs(c.nodes) do
+                        if n.art=="sword" and n.age==0 then swords=swords+1 end
+                    end
+                    combat.detect(m)
+                    combat.reset_lists(m)
+                    if c.kind=="thrust" and c.length<590 and tick<=7 then assert(enemy.hp==500) end
+                elseif enemy.hp==500 then
                     -- Place a real standing enemy and an ally in the same
                     -- attack lane, allowing high projectiles time to fall.
                     local n=m.strikes[1]
@@ -79,7 +99,50 @@ const probe=`
                 end
                 assert(m.items[399]==nil and ally.hp==500,kit[choice].title)
             end
-            assert(#m.casts==0 and enemy.hp<500 and p.damage_dealt>0,kit[choice].title.." failed")
+            assert(#m.casts==0)
+            if c.kind=="forge" then
+                assert(p.power.steel==1800 and enemy.hp==500)
+                local source=p.record
+                local function swing(distance,dir,frame)
+                    local victim=item.create(enemy.record)
+                    victim.team,victim.x_int,victim.z_int=5,p.x_int+distance*dir,p.z_int
+                    m.items[20]=victim
+                    p.facing,p.frame,p.timer_ec,p.hit_lag=dir==1 and 0 or 1,frame or 62,0,0
+                    combat.detect(m)
+                    combat.apply(m,0)
+                    combat.reset_lists(m)
+                    assert(p.record==source)
+                    return 500-victim.hp
+                end
+                local damage=swing(98,1)
+                local left,far=swing(98,-1),swing(170,1)
+                assert(damage>0 and left==damage and far==0,"Titan Blade reach "..damage.." "..left.." "..far)
+                -- Exercise the engine's standing, finishing, jumping, running
+                -- and dashing hit frames, including the other punch animation.
+                for _,frame in ipairs({61,62,66,67,71,72,81,86,87,91}) do
+                    local boosted=swing(98,1,frame)
+                    p.power.steel=nil
+                    local normal=swing(36,1,frame)
+                    assert(normal>0 and boosted==2*normal,"Titan Blade swing "..frame.." "..boosted.."/"..normal)
+                    p.power.steel=1800
+                end
+                for t=1,1799 do deep.tick(p) end
+                assert(p.power.steel==1)
+                deep.tick(p)
+                assert(not p.power.steel and swing(98,1)==0 and swing(36,1)*2==damage,"Titan Blade expiry")
+            else
+                assert(enemy.hp<500 and p.damage_dealt>0,kit[choice].title.." failed")
+                if c.kind=="quake" then
+                    -- Advance past the enemy's hit stop for the impulse pass.
+                    enemy.hit_lag=0
+                    combat.apply_impulses(m)
+                    assert(enemy.vx>10 and ally.vx< -10 and m.items[21].hp==500,"Earthsplitter radius and push")
+                elseif c.kind=="armory" then
+                    assert(swords==27 and enemy.impulse_y<0,"Sky Arsenal")
+                elseif c.kind=="thrust" then
+                    assert(c.age==16 and enemy.hp==500-c.power,"Flashpoint retraction and single hit")
+                end
+            end
             tested=tested+1
         end
     end
@@ -161,7 +224,7 @@ try{
   await tap('ArrowLeft');await tap('a');await wait({menu:1})
   await tap('a');await wait({menu:3});await tap('a')
   await wait({active:'match',tested:120,fighter:11})
-  console.log('PASS all 120 techniques hit an enemy, credit the player, spare allies and expire')
+  console.log('PASS 119 offensive moves hit enemies, spare allies and expire. Titan Blade doubles damage and extends reach for 1800 ticks.')
   console.log('PASS all 24 fighters miss, copy ally and enemy, then return to their original form')
   await page.waitForTimeout(2100)
   for(const [arrow,label,cost] of [[null,'Pulse Knuckle',60],['ArrowRight','Meteor Fists',90],

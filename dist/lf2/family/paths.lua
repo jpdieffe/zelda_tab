@@ -1,6 +1,7 @@
 -- World-space choreography. One node drives both the sprite and the hit
 -- volume. z is distance into the street, h is height above it.
 local C = require("base/game/constants")
+local deep = require("family/deep")
 local paths = {cost={60,90,100,80,0}, ready=19, full=35, focus=10}
 local abs, sin, cos, pi = math.abs, math.sin, math.cos, math.pi
 local function clamp(n,a,b) return math.max(a,math.min(b,n)) end
@@ -218,6 +219,14 @@ end
 local function animate(m,c)
     local trait=c.trait
     local t=c.age
+    if deep.owns(c) then
+        local active=deep.animate(m,c,node)
+        for _,n in ipairs(c.nodes) do
+            if n.r then m.strikes[#m.strikes+1]=n end
+        end
+        c.age=t+1
+        return active
+    end
     -- A hard hit interrupts a rush. Keep independent projectiles flying.
     if (c.kind=="dash" or c.kind=="blink") and
             (c.p.hit_lag<0 or c.p.record.frame(c.p.frame).state>=8) then return false end

@@ -1,6 +1,6 @@
 import {Connection,roomCode,normalizeCode,validCode} from '../turtles/network.js?lf2=1'
-import {remoteKeys,sendKey,touchPad} from './input.js?v=mirror-1'
-import {gameBytes,start} from './player.js?v=mirror-1'
+import {remoteKeys,sendKey,touchPad} from './input.js?v=deep-1'
+import {gameBytes,start} from './player.js?v=deep-1'
 
 const $ = id=>document.getElementById(id)
 const query = new URLSearchParams(location.search)

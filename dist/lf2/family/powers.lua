@@ -4,6 +4,7 @@ local C = require("base/game/constants")
 local roster = require("family/roster")
 local paths = require("family/paths")
 local copy = require("family/copy")
+local deep = require("family/deep")
 local sounds = require("base/game/sounds")
 local special = {69, 79, 51} -- E, remote O, remote 3
 local mirror = {87, 80, 50} -- W, remote P, remote 2
@@ -51,6 +52,7 @@ local function input(m, held, index, p)
         s = {cool=0, kit=kit, charge=0, mana=0, labelTime=0}
         p.power = s
     end
+    deep.tick(p)
     s.cool = math.max(0, s.cool-1)
     s.labelTime = math.max(0, s.labelTime-1)
     local buttons = held[index] or ""
@@ -68,6 +70,10 @@ local function input(m, held, index, p)
     if copy.input(m,p,pressed(held,mirror[seat]),guard or pressed(held,defend[seat]),ready,dir) then return end
     if not ready then
         s.pending, s.charge, s.mana, s.pose = nil, 0, 0, nil
+        return
+    end
+    if deep.locked(p) then
+        held[index]=""
         return
     end
     if newE and s.cool == 0 then
@@ -124,6 +130,7 @@ return function(match)
                 if p and p.human then input(m,held,i,p) end
             end
             copy.resolve(m)
+            deep.prepare(m)
             paths.step(m)
         elseif not paused then m.casts, m.strikes, m.flashes = {}, {}, {} end
         local result = step(m,held)
