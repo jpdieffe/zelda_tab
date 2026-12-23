@@ -3,8 +3,26 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {remoteKeys} from '../dist/lf2/input.js'
+import {roster,rosterModule} from '../dist/lf2/family/moves.js'
 import {gameBytes,verify} from '../dist/lf2/player.js'
 import {Connection} from '../dist/turtles/network.js'
+
+test('every LF2 fighter gets a signature sprite and five distinct techniques',()=>{
+  const ids=[0,1,2,4,5,6,7,8,9,10,11,30,31,32,33,34,35,36,37,38,39,50,51,52]
+  assert.deepEqual(roster.map(f=>f.id),ids)
+  assert.equal(new Set(roster.map(f=>f.icon)).size,ids.length)
+  const moves=roster.flatMap(f=>f.moves)
+  assert.equal(new Set(moves.map(m=>m.title)).size,120)
+  assert.equal(new Set(moves.map(m=>m.pattern+' '+m.trait)).size,120)
+  const module=rosterModule()
+  for(const f of roster){
+    assert.equal(f.moves.length,5)
+    for(const {title} of f.moves){
+      assert.ok(title.length<=15,'F1 guide width: '+title)
+      assert.ok(module.includes(JSON.stringify(title)))
+    }
+  }
+})
 
 test('LF2 room codes do not collide with the Turtles room of the same name',()=>{
   const opts={role:'dad',code:'AB'}
@@ -16,14 +34,14 @@ test('LF2 remote inputs select disjoint keyboard sets and clear only their own k
   const keys=new Set()
   const emit=(letter,down)=>down?keys.add(letter):keys.delete(letter)
   const a=remoteKeys('jj',emit),b=remoteKeys('michelle',emit)
-  for(const invalid of [-1,0.5,128,'16',null,{},NaN])a.receive(invalid)
+  for(const invalid of [-1,0.5,256,'16',null,{},NaN])a.receive(invalid)
   assert.equal(keys.size,0)
   assert.throws(()=>remoteKeys('dad',emit))
-  a.receive(127);b.receive(127)
-  assert.equal(keys.size,14)
-  for(const key of 'ASD')assert.ok(!keys.has(key))
+  a.receive(255);b.receive(255)
+  assert.equal(keys.size,16)
+  for(const key of 'ASDE')assert.ok(!keys.has(key))
   a.clear()
-  assert.deepEqual([...keys],Array.from('8546790'))
+  assert.deepEqual([...keys],Array.from('85467903'))
   b.clear()
   assert.equal(keys.size,0)
 })

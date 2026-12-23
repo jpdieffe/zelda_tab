@@ -66,7 +66,8 @@ kbd{display:inline-block;border:1px solid #615c83;background:#312c52;color:#fff2
 #buttons{grid-area:1/3;position:relative;aspect-ratio:1}
 #buttons button{border-radius:50%;width:45%;aspect-ratio:1;position:absolute}
 #buttons b{font:900 calc(var(--unit)*.46)/1 system-ui}
-[data-key=attack]{width:53%!important;right:1%;top:24%;background:var(--gold)}
+[data-key=super]{right:2%;top:2%;background:#ff978b}
+[data-key=attack]{right:2%;bottom:2%;background:var(--gold)}
 [data-key=jump]{top:2%;left:2%;background:#8ddcff}
 [data-key=defend]{bottom:2%;left:2%;background:#cab2ff}
 @media(max-width:680px),(max-height:500px){

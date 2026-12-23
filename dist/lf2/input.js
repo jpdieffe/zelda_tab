@@ -1,6 +1,6 @@
-// Each remote can send only seven buttons for its own seat, never arbitrary keys.
-export const buttons = ['up','down','left','right','attack','jump','defend']
-const seats = {jj:'TGFHYUI',michelle:'8546790'}
+// Each remote can send only its own eight buttons, never arbitrary keys.
+export const buttons = ['up','down','left','right','attack','jump','defend','super']
+const seats = {jj:'TGFHYUIO',michelle:'85467903'}
 
 export function remoteKeys(role,emit){
   const codes = seats[role]
@@ -13,16 +13,16 @@ export function remoteKeys(role,emit){
   }
   function clear(){
     clearTimeout(stale)
-    for(let i=0;i<7;i++){
+    for(let i=0;i<buttons.length;i++){
       clearTimeout(timers[i])
       if(last & (1<<i)) send(i,false)
     }
   }
   function receive(mask){
-    if(!Number.isInteger(mask)||mask<0||mask>127) return
+    if(!Number.isInteger(mask)||mask<0||mask>=(1<<buttons.length)) return
     clearTimeout(stale)
     if(mask) stale = setTimeout(clear,700)
-    for(let i=0;i<7;i++){
+    for(let i=0;i<buttons.length;i++){
       const bit = 1<<i
       if(mask & bit){
         clearTimeout(timers[i])

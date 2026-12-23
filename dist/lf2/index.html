@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#12112b">
   <title>Little Fighter 2 · Family Arcade</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="./style.css?v=quickstart-1">
+  <link rel="stylesheet" href="./style.css?v=supers-1">
   <script defer src="../vendor/peerjs.min.js"></script>
-  <script type="module" src="./app.js?v=quickstart-1"></script>
+  <script type="module" src="./app.js?v=supers-1"></script>
 </head>
 <body>
   <main id="lobby">
@@ -74,14 +74,15 @@
         <div id="waiting" hidden>Waiting for Dad’s screen…</div>
       </div>
       <div id="buttons" hidden>
+        <button data-key="super"><b>✷</b>Super</button>
         <button data-key="jump"><b>↑</b>Jump</button>
         <button data-key="defend"><b>⬟</b>Defend</button>
         <button data-key="attack"><b>✦</b>Attack</button>
       </div>
     </div>
     <div id="tips">
-      <div id="keys"><span><kbd>← ↑ ↓ →</kbd> Move</span><span><kbd>A</kbd> Attack</span><span><kbd>S</kbd> Jump</span><span><kbd>D</kbd> Defend</span><span><kbd>F1</kbd> Pause</span></div>
-      <p id="hint">Choose Stage Mode for co-op. Each player presses Attack to join, picks a fighter with ← → and presses Attack again. Pick 0 computer players, then Fight!</p>
+      <div id="keys"><span><kbd>← ↑ ↓ →</kbd> Move</span><span><kbd>A</kbd> Attack</span><span><kbd>S</kbd> Jump</span><span><kbd>D</kbd> Defend</span><span><kbd>E</kbd> Super</span><span><kbd>F1</kbd> Pause &amp; moves</span></div>
+      <p id="hint">Stage Mode for co-op &nbsp;·&nbsp; A to join or confirm &nbsp;·&nbsp; E, arrow, A for specials &nbsp;·&nbsp; Hold A, then release to strike &nbsp;·&nbsp; Hold D for mana</p>
     </div>
   </main>
 </body>

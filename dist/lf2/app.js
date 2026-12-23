@@ -1,6 +1,6 @@
 import {Connection,roomCode,normalizeCode,validCode} from '../turtles/network.js?lf2=1'
-import {remoteKeys,sendKey,touchPad} from './input.js'
-import {gameBytes,start} from './player.js?v=quickstart-1'
+import {remoteKeys,sendKey,touchPad} from './input.js?v=supers-1'
+import {gameBytes,start} from './player.js?v=supers-1'
 
 const $ = id=>document.getElementById(id)
 const query = new URLSearchParams(location.search)
@@ -51,7 +51,7 @@ function play(){
   $('game').style.setProperty('--seat',role==='jj'?'var(--mint)':remote?'var(--lilac)':'var(--gold)')
   $('canvas').hidden = $('keys').hidden = remote
   $('pad').hidden = $('buttons').hidden = $('video').hidden = !remote
-  if(remote) $('hint').textContent = 'Attack to join or confirm  ·  Left and right to choose  ·  Jump to go back'
+  if(remote) $('hint').textContent = 'Attack to join  ·  Super, direction, Attack  ·  Hold Attack to charge  ·  Hold Defend for mana'
   awake()
 }
 function connect(code){

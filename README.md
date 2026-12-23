@@ -14,7 +14,22 @@ Open [Dad’s direct play link](https://jpdieffe.github.io/zelda_tab/lf2/?role=d
 
 Dad uses the arrow keys to move, A to attack or confirm, S to jump or go back, D to defend and F1 to pause during a match. For co-op, press A on **Stage Mode**. Each player presses Attack to join, picks a fighter with left and right, then presses Attack to confirm. Once everyone is ready, choose zero computer teammates and **Fight!**.
 
-The unmodified [OpenLF2 Web 1.2.1 player](https://github.com/OpenLF2/OpenLF2/releases/tag/v1.2.1) and its notices live in `dist/lf2/player/`. See the [player source and build instructions](https://github.com/OpenLF2/OpenLF2/tree/v1.2.1) and [third-party notices](dist/lf2/player/licenses/THIRD-PARTY-NOTICES.md). The family mod in `dist/lf2/family/` sets the three seats, selects co-op by default, replaces sharp-hit blood with normal flashes and suppresses the low-health face mark. The mod leaves damage and health bars intact.
+**Press F1 in a match** to see the five new moves for each active player. Press F1 again to resume. All 24 playable forms have their own set, including hidden characters when available. Enter the keys in order with quick taps. On touch screens, use Super for E, Attack for A and Defend for D.
+
+| Input | Move | Mana |
+| --- | --- | --- |
+| E | Signature move | 12% |
+| E, left or right, A | Horizontal special aimed that way | 18% |
+| E, up, A | Up special | 20% |
+| E, down, A | Down special | 16% |
+| Hold A, then release | A normal attack followed by a charged move once “Release” appears. Fill the gold bar for full power. | No extra mana |
+| Hold D | A blue aura appears after a short delay and restores mana until full. | Regenerates |
+
+For example, Davis fires Meteor Fists with E, right, A. Hold A for his Dragon Wake beam. John can heal nearby teammates with E, down, A. The original Defend combos remain available.
+
+The unmodified [OpenLF2 Web 1.2.1 player](https://github.com/OpenLF2/OpenLF2/releases/tag/v1.2.1) and its notices live in `dist/lf2/player/`. See the [player source and build instructions](https://github.com/OpenLF2/OpenLF2/tree/v1.2.1) and [third-party notices](dist/lf2/player/licenses/THIRD-PARTY-NOTICES.md). The family mod in `dist/lf2/family/` sets the three seats, adds the moves, selects co-op by default, replaces sharp-hit blood with normal flashes and suppresses the low-health face mark. The fighter list in `moves.js` supplies both the guide and the combat scripts. The game renders the new sprite sheet from `atlas.js` at startup. The new controls apply to live family play. OpenLF2’s original replay format has no Super key.
+
+Run `node scripts/lf2-supers.mjs` with Chrome and the local game file to check all 120 techniques, enemy and teammate collision, keyboard timing, charging, mana recovery, pause and a classic combo.
 
 Run `npm test` for the input and player checks. The three-browser test `node scripts/lf2-browser.mjs --online` checks the automatic download, cached replay, display filter, touch controllers and a co-op match. Omit `--online` to use the local copy at `../Little Fighter 2/LF2_v2.0a.exe` as the test download. Both modes use Chrome and the PeerJS pairing service.
 

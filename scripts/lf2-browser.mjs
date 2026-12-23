@@ -27,7 +27,7 @@ try{
   if(!online)await dad.route('https://archive.org/download/**',route=>route.fulfill({path:installer,contentType:'application/octet-stream'}))
   dad.on('console',m=>{if(/failed|error|\.lua:|unknown/i.test(m.text()))console.log(m.text().slice(0,300))})
   // Observe only the disposable browser's player, without adding diagnostics to live games.
-  await dad.route('**/family/seats.lua',async route=>{
+  await dad.route('**/family/seats.lua*',async route=>{
     const response=await route.fetch()
     const probe=`
     local step = flow.update
@@ -39,9 +39,11 @@ try{
             for i=0,2 do report["seat"..i] = state.characters.slots[i].phase end
         end
         if state.active=="match" then
+            report.paused=state.match.match.paused
             for i=0,2 do
                 local p=state.match.match.items[i]
                 if p then report["x"..i]=p.x_int end
+                if p and p.power then report["move"..i]=p.power.label end
             end
         end
         engine.write_settings({version=1, probe=report})
@@ -51,7 +53,7 @@ try{
     await route.fulfill({response,body:(await response.text()).replace('    return flow',probe)})
   })
   // Exercise the real filter on both sharp-hit sizes, a face mark and a 1px health bar.
-  await dad.route('**/family/impacts.lua',async route=>{
+  await dad.route('**/family/impacts.lua*',async route=>{
     const response=await route.fetch()
     const source=(await response.text()).replace('return function(screen)','local filter = function(screen)')
     const test=`
@@ -127,7 +129,23 @@ try{
   await wait({menu:3})
   await key('a')
   await wait({active:'match'})
-  await dad.waitForTimeout(2400)
+  await dad.waitForTimeout(500)
+  await Promise.all([key('e'),tap(jj,'super'),tap(michelle,'super')])
+  await wait({move0:'Amber Draw',move1:'Pulse Knuckle',move2:'Ink Splash'})
+  await key('F1')
+  await wait({paused:true})
+  await dad.screenshot({path:'test-results/lf2-family-moves.png'})
+  await key('F1')
+  await wait({paused:false})
+  console.log('PASS simultaneous desktop, tablet and phone supers and F1 move guide')
+  await dad.waitForTimeout(380)
+  for(const action of ['super','right','attack']){
+    await Promise.all([jj,michelle].map(p=>p.locator('[data-key='+action+']').tap()))
+    await dad.waitForTimeout(113)
+  }
+  await wait({move1:'Meteor Fists',move2:'Margin Shift'})
+  console.log('PASS independent touch combos')
+  await dad.waitForTimeout(500)
   const before=await state()
   console.log('PASS all three seats in Stage Mode',before)
   await dad.screenshot({path:'test-results/lf2-host.png'})
