@@ -65,4 +65,38 @@ try{
  await dad.locator('[data-direction=right]').dispatchEvent('keyup',{key:'Enter'});
  assert.deepEqual(errors,[]);
  console.log('PASS takeover, questions, pause, phone layouts, off and manual controls.');
+
+ // Starbase alternates the projection background every frame during the UFO
+ // fight. Exercise Michelle's actual controller with both guests connected.
+ const michelle=guests[1];
+ await dad.evaluate(async()=>{
+  const {stateBlock,put}=await import(new URL('./native-memory.js',document.baseURI));
+  const state=new Uint8Array(await (await fetch('./assets/family-start.bin')).arrayBuffer());
+  const r=stateBlock(state,'RAM',131072);
+  put(r,0x82,8);put(r,0x8a,1);
+  for(const a of [0x84,0x86,0x72,0x74,0x76,0x78,0x1870])put(r,a,0);
+  put(r,0x70,5);await __turtles.engine.restore({state});
+ });
+ await dad.waitForFunction(()=>__turtles.engine.world.active&&__turtles.engine.world.enemies.some(p=>p.type===0x152));
+ await button.tap();
+ await dad.waitForFunction(()=>__turtles.engine.autopilot&&!__turtles.engine.autopilot.manual);
+ const left=await michelle.locator('[data-direction=left]').boundingBox();
+ await michelle.mouse.move(left.x+left.width/2,left.y+left.height/2);
+ await michelle.mouse.down();
+ await dad.waitForFunction(()=>__turtles.engine.michelle.x===10,null,{timeout:8000});
+ await michelle.mouse.up();
+ await michelle.locator('#jump').tap();
+ await dad.waitForFunction(()=>__turtles.engine.michelle.z<-35,null,{timeout:3000});
+ await dad.waitForFunction(()=>!__turtles.engine.michelle.jump);
+ await michelle.locator('#attack').tap();
+ await dad.waitForFunction(()=>__turtles.engine.michelle.hit&&__turtles.engine.michelle.attack>0,null,{timeout:3000});
+ await dad.evaluate(()=>__turtles.engine.equipPower('michelle','dragon'));
+ await michelle.locator('#power-attack').tap();
+ await dad.waitForFunction(()=>__turtles.engine.animalCombat.projectiles.some(p=>p.role==='michelle'),null,{timeout:3000});
+ assert.ok(await dad.evaluate(()=>{
+  const e=__turtles.engine;
+  return e.world.bossActive&&e.autopilot&&!e.autopilot.manual&&e.connected.jj&&e.connected.michelle;
+ }));
+ assert.deepEqual(errors,[]);
+ console.log('PASS Starbase with three players and Autopilot: Michelle steered left, jumped, swung her staff and fired a dragon attack.');
 }finally{await browser.close();server?.close();}

@@ -12,7 +12,7 @@ import {LEVELS} from './boss-info.js';
 import {ROM_SHA256,romOffset,word,put,readWorld,queueCompanionHit,stateBlock,findMemory,turtlePieces,turtlePalette,rasterSprite,enemyPieces,enemyPalettes} from './native-memory.js?v=rampage-1';
 import {RampageQuestions} from './rampage-questions.js?v=rampage-1';
 import {drawRampage,drawSurfboard} from './rampage-art.js?v=rampage-1';
-import {ridingStage,companionMinY,queuePlayerHit,readWeapon} from './native-memory.js';
+import {cameraScroll,ridingStage,companionMinY,queuePlayerHit,readWeapon} from './native-memory.js';
 import {ANIMALS,DEFAULT_ANIMALS,animalFor,AnimalRewards} from './animals.js';
 import {Ambush,ReinforcementQueue} from './ambush.js';
 import {TEAM_REWARDS,nextReward} from './team-rewards.js';
@@ -169,8 +169,9 @@ export class NativeEngine{
   else Object.assign(this.michelle,{attack:0,jump:0,z:0});
   if(this.questions.round?.questions.some(q=>q.role===role)){this.cancelQuestions();this.say('Team changed. Start Questions again for the players here.',4);}
  }
+ get autopilotActive(){return !!this.autopilot&&!this.autopilot.manual;}
  protectPilot(){
-  if(!this.autopilot||this.autopilot.manual||!this.ready||this.paused||this.resetting||!this.world?.active)return;
+  if(!this.autopilotActive||!this.ready||this.paused||this.resetting||!this.world?.active)return;
   const r=this.ram,hp=word(r,0x44a);
   if(!hp||word(r,0x414)!==TYPES.dad)return;
   this.pilotGuard={level:this.world.level,hp,spares:word(r,0x1aa0),extra:Math.max(0,GUARD_FRAMES-word(r,0x46e))};
@@ -261,8 +262,9 @@ export class NativeEngine{
   if(w.dad.dead||performance.now()-data.at>=700||data.x<=.25)return;
   const x=clamp(w.dad.x-40,10,246);
   if(!this.isShielded('jj')&&!this.animalCombat.locked('jj')&&!w.jj.dead&&w.jj.type&&w.jj.x<x){put(this.ram,0x478,x);put(this.ram,0x476,0);w.jj.x=x;this.assist.jj=null;}
-  // Michelle can stay on the opposite side of a boss while Dad advances.
-  if(bossFight)return;
+  // Only JJ can hold back the native camera. Let Michelle choose her
+  // position during Autopilot and boss fights, even when Dad walks right.
+  if(bossFight||this.autopilotActive)return;
   if(!this.isShielded('michelle')&&!this.animalCombat.locked('michelle')&&!this.michelle.respawn)this.michelle.x=Math.max(this.michelle.x,clamp(w.dad.x-52,10,246));
  }
  stepAmbush(dt){
@@ -448,7 +450,14 @@ export class NativeEngine{
    const keys=new Set();if(x<-.25)keys.add(6);if(x>.25)keys.add(7);if(y<-.25)keys.add(4);if(y>.25)keys.add(5);if(this.attackPulse[role]>0)keys.add(1);if(this.jumpPulse[role]>0)keys.add(0);this.applyKeys(role==='dad'?0:1,this.animalCombat.locked(role)?new Set():keys);
   }
   const p=this.michelle,old=this.previousWorld;
-  if(old){const dx=((w.cameraX-old.cameraX+32768)&65535)-32768,dy=((w.cameraY-old.cameraY+32768)&65535)-32768;if(old.level!==w.level||!ridingStage(w.level)&&(Math.abs(dx)>120||Math.abs(dy)>120)){p.x=clamp(w.dad.x+35,16,240);p.y=w.dad.y;p.attack=0;p.jump=0;p.z=0;this.cache.clear();}else if(!ridingStage(w.level)){p.x-=dx;p.y-=dy;this.animalCombat.scroll(dx,dy);this.weapons.scroll(dx,dy);this.inventory.driver?.scroll(dx,dy);}}
+  if(old&&old.level!==w.level){
+   p.x=clamp(w.dad.x+35,16,240);p.y=w.dad.y;p.attack=0;p.jump=0;p.z=0;this.cache.clear();
+  }
+  const {dx,dy}=cameraScroll(old,w);
+  if(dx||dy){
+   p.x-=dx;p.y-=dy;
+   this.animalCombat.scroll(dx,dy);this.weapons.scroll(dx,dy);this.inventory.driver?.scroll(dx,dy);
+  }
   this.previousWorld=w;
   const bossFight=w.bossActive||this.pretzel.boss?.hp>0||this.bosses.danger;
   // Keep an upper lane Michelle has already reached when the others move down.
@@ -459,7 +468,13 @@ export class NativeEngine{
   else{
    const data=!this.isShielded('michelle')&&this.connected.michelle&&performance.now()-this.inputs.michelle.at<700?this.inputs.michelle:input();if(data.attack)this.beginAttack('michelle',true);
    if(p.attack>0){const before=p.attack;p.attack=Math.max(0,p.attack-dt);if(before>.16){const d=Math.min(dt,before-.16);p.x+=p.dx*d;p.y+=p.dy*d;}if(!p.hit&&p.attack<=.16){p.hit=true;for(const e of this.enemies)if(this.hitEnemy(e,p,this.isGiant('michelle')?8:4))this.effects.push({type:'hit',x:e.x,y:e.y+e.z-22,left:.2});}}
-   else if(!this.animalCombat.locked('michelle')){p.x+=data.x*85*dt;p.y+=data.y*65*dt;if(data.x)p.face=Math.sign(data.x);if(data.x||data.y)p.walk+=dt*10;}
+   else if(!this.animalCombat.locked('michelle')){
+    // Autopilot can scroll faster than Michelle walks. Match the camera
+    // while she steers with it so she can catch up from the screen edge.
+    if(this.autopilotActive&&data.x*dx>0)p.x+=dx;
+    p.x+=data.x*85*dt;p.y+=data.y*65*dt;
+    if(data.x)p.face=Math.sign(data.x);if(data.x||data.y)p.walk+=dt*10;
+   }
    if(p.jump){p.jump=Math.max(0,p.jump-dt);p.z=-Math.sin(p.jump/.65*Math.PI)*38;}else p.z=0;
    if(this.connected.michelle&&!this.isShielded('michelle')&&!this.powers.michelle&&!p.invulnerable&&!p.jump){const e=w.enemies.find(e=>Math.abs(e.x-p.x)<14&&Math.abs(e.y-p.y)<12);if(e){p.hp=Math.max(0,p.hp-8);p.invulnerable=1;p.x+=p.x<e.x?-10:10;if(!p.hp){p.respawn=1;p.attack=0;}}}
   }

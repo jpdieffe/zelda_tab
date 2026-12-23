@@ -129,6 +129,73 @@ test('an ambush in reach of a teammate gets priority over a slightly closer oppo
  assert.equal(e.autopilot.target.key,e.ambush.units[0]);
 });
 
+test('Autopilot advances JJ with the camera without pulling Michelle back from her chosen position',()=>{
+ const e=setup();
+ e.connect('jj',true);e.connect('michelle',true);
+ put(e.ram,0x408,190);put(e.ram,0x478,20);
+ Object.assign(e.michelle,{x:90,y:180});
+ e.input('michelle',{x:-1,y:0});advance(e,.4);
+ assert.ok(e.inputs.dad.x>0);assert.equal(e.world.jj.x,150);
+ assert.ok(e.michelle.x<60);
+ const x=e.michelle.x;
+ e.input('michelle',{x:0,y:0});advance(e,.2);
+ assert.equal(e.michelle.x,x);
+ e.input('dad',{x:1,y:0});advance(e,.01);
+ assert.equal(e.michelle.x,138,'Dad can still bring the team along manually');
+});
+
+test('Michelle can turn right and catch up when Autopilot scrolls faster than her walking speed',()=>{
+ const e=setup(),r=e.ram,p=e.michelle;
+ e.connect('jj',true);e.connect('michelle',true);
+ put(r,0x82,8);put(r,0x408,204);advance(e,.2);
+ p.x=10;
+ for(let i=0;i<60;i++){
+  put(r,0x17a0,Math.round(i*1.75));
+  e.input('michelle',{x:1,y:0});e.step(1/60);
+ }
+ assert.ok(p.x>90&&p.x<100);
+ const x=p.x;
+ e.input('michelle',{x:0,y:0});put(r,0x17a0,word(r,0x17a0)+2);e.step(1/60);
+ assert.equal(p.x,x-2,'when she stops, the floor still scrolls normally');
+});
+
+test('Starbase background swaps let Michelle steer, jump and land a staff hit during three-player Autopilot',()=>{
+ const e=setup(),r=e.ram,p=e.michelle;
+ e.connect('jj',true);e.connect('michelle',true);
+ put(r,0x82,8);put(r,0x17a0,0x80);
+ enemy(e,224,180,0x152);put(r,0x8e6,1);
+ e.step(.01);
+ Object.assign(p,{x:90,y:180,invulnerable:3});
+ function frames(count){
+  for(let i=0;i<count;i++){
+   put(r,0x17a0,word(r,0x17a0)===0x80?0xf80:0x80);
+   e.step(1/60);
+  }
+ }
+ e.input('michelle',{x:-1,y:0});
+ assert.ok(e.action('michelle','jump'));frames(20);
+ assert.ok(p.z<-37);assert.ok(p.x<65);assert.ok(e.inputs.dad.x>0);
+ e.input('michelle',{x:0,y:0});frames(20);
+ assert.equal(p.jump,0);assert.equal(p.z,0);
+ enemy(e,96,180,352,0x940);
+ assert.ok(e.action('michelle','attack'));frames(12);
+ assert.ok(p.attack>0&&p.hit);assert.equal(word(r,0x940+0x56),4);
+ frames(10);assert.equal(p.attack,0);
+ e.equipPower('michelle','dragon');e.input('michelle',{x:0,y:-1});frames(15);
+ assert.ok(p.y<165);assert.ok(e.action('michelle','power'));
+ frames(30);assert.ok(e.powerCooldowns.michelle>0);
+});
+
+test('Only a level change resets Michelle, and ordinary scrolling still works across a coordinate wrap',()=>{
+ const e=setup(),r=e.ram,p=e.michelle;
+ e.connect('michelle',true);put(r,0x17a0,65534);e.step(.01);
+ Object.assign(p,{x:80,y:180});
+ e.action('michelle','jump');put(r,0x17a0,1);put(r,0x17b0,1024);e.step(.05);
+ assert.equal(p.x,77);assert.equal(p.y,180);assert.ok(p.jump>0);
+ put(r,0x82,1);e.step(.05);
+ assert.equal(p.x,135);assert.equal(p.y,180);assert.equal(p.jump,0);assert.equal(p.z,0);
+});
+
 test('answers boss warnings, incoming shots and the pretzel charge with normal defenses',()=>{
  const e=setup();
  e.bosses.blasts.push({x:128,y:156,age:0});

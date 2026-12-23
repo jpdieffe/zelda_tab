@@ -9,6 +9,16 @@ export const romOffset=a=>(a>>>16)*0x8000+(a&0x7fff);
 // Zero-based native stage IDs: Sewer Surfin' and Neon Night-Riders.
 // The scenery scrolls underneath riders; their coordinates stay on screen.
 export const ridingStage=level=>level===2||level===7;
+function scrollDelta(from,to){
+ // Layer 1 also displays effects. Starbase alternates between x=128 and
+ // x=3968 during the UFO fight without moving the floor or the players.
+ const delta=signed((to-from)&0xffff);
+ return Math.abs(delta)<120?delta:0;
+}
+export function cameraScroll(previous,world){
+ if(!previous||previous.level!==world.level||ridingStage(world.level))return {dx:0,dy:0};
+ return {dx:scrollDelta(previous.cameraX,world.cameraX),dy:scrollDelta(previous.cameraY,world.cameraY)};
+}
 export function companionMinY(world,heldLane){
  // Big Apple's street starts at y=144. Never tether Michelle to Dad's lane;
  // native players can also reveal a higher accessible lane later in a stage.

@@ -1,4 +1,4 @@
-import {companionMinY,ridingStage} from './native-memory.js';
+import {cameraScroll,companionMinY} from './native-memory.js';
 import {spawnNativeSoldier,syncNativeSoldier} from './native-reinforcements.js';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const distance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*1.6);
@@ -124,15 +124,13 @@ export class Ambush{
  step(dt,world,players,hurt){
   if(this.level===null)return;
   if(world.level!==this.level){this.clear();return;}
-  const old=this.previous;this.previous=world;
-  const dx=old&&!ridingStage(world.level)?((world.cameraX-old.cameraX+32768)&65535)-32768:0;
-  const dy=old&&!ridingStage(world.level)?((world.cameraY-old.cameraY+32768)&65535)-32768:0;
+  const {dx,dy}=cameraScroll(this.previous,world);this.previous=world;
   for(const e of this.units){
    if(e.nativeSlot)continue;
    e.fade=Math.max(0,e.fade-dt);if(e.hp<=0)continue;
    if(e.delay>0){e.delay=Math.max(0,e.delay-dt);if(e.delay===0)e.x=e.side<0?-24:280;continue;}
    if(e.queued)continue;
-   e.x-=Math.abs(dx)<120?dx:0;e.y-=Math.abs(dy)<120?dy:0;
+   e.x-=dx;e.y-=dy;
    e.hit=Math.max(0,e.hit-dt);e.strikeCooldown=Math.max(0,e.strikeCooldown-dt);e.attack=Math.max(0,e.attack-dt);
    const target=players.filter(p=>!p.dead&&!p.respawn).reduce((best,p)=>!best||distance(e,p)<distance(e,best)?p:best,null);
    if(!target)continue;
