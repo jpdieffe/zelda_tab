@@ -21,7 +21,7 @@ test('LF2 remote inputs select disjoint keyboard sets and clear only their own k
   assert.throws(()=>remoteKeys('dad',emit))
   a.receive(127);b.receive(127)
   assert.equal(keys.size,14)
-  assert.ok(!keys.has('J')&&!keys.has('K')&&!keys.has(' '))
+  for(const key of 'ASD')assert.ok(!keys.has(key))
   a.clear()
   assert.deepEqual([...keys],Array.from('8546790'))
   b.clear()

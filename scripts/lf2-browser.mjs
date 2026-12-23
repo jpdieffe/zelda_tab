@@ -33,7 +33,7 @@ try{
     local step = flow.update
     function flow.update(state, ...)
         local result = step(state, ...)
-        local report = {active=state.active}
+        local report = {active=state.active, dad=controls.read(controls.current(), ...)[0]}
         if state.characters then
             report.menu = state.characters.menu
             for i=0,2 do report["seat"..i] = state.characters.slots[i].phase end
@@ -107,9 +107,9 @@ try{
   console.log('PASS two paired devices viewing Dad’s game')
   const key=async k=>{await dad.keyboard.press(k,{delay:100});await dad.waitForTimeout(220)}
   const tap=async (p,k)=>{await p.locator('[data-key='+k+']').tap();await p.waitForTimeout(210)}
-  await key('Space')
+  await key('a')
   await wait({active:'characters'})
-  await key('Space')
+  await key('a')
   await tap(jj,'attack')
   await tap(michelle,'attack')
   await wait({seat0:1,seat1:1,seat2:1})
@@ -118,14 +118,14 @@ try{
   await tap(jj,'left')
   await tap(michelle,'right')
   await michelle.screenshot({path:'test-results/lf2-phone.png'})
-  await key('Space')
+  await key('a')
   await tap(jj,'attack')
   await tap(michelle,'attack')
   await wait({seat0:3,seat1:3,seat2:3})
   await wait({menu:1})
-  await key('Space')
+  await key('a')
   await wait({menu:3})
-  await key('Space')
+  await key('a')
   await wait({active:'match'})
   await dad.waitForTimeout(2400)
   const before=await state()
@@ -147,6 +147,14 @@ try{
   const after=await state()
   console.log('Positions after moving',after)
   for(let i=0;i<3;i++)assert.ok(after['x'+i]>before['x'+i],'movement on seat '+i)
+  // OpenLF2 reports attack, jump and defend as c, b and f respectively.
+  for(const [letter,action] of [['a','c'],['s','b'],['d','f']]){
+    await dad.keyboard.down(letter)
+    await wait({dad:action})
+    await dad.keyboard.up(letter)
+    await wait({dad:''})
+  }
+  console.log('PASS A attacks, S jumps and D defends')
   await michelle.screenshot({path:'test-results/lf2-action.png'})
   await michelle.setViewportSize({width:390,height:844})
   await michelle.screenshot({path:'test-results/lf2-portrait.png'})

@@ -12,7 +12,7 @@ Open [Dad’s direct play link](https://jpdieffe.github.io/zelda_tab/lf2/?role=d
 
 [JJ](https://jpdieffe.github.io/zelda_tab/lf2/?role=jj) and [Michelle](https://jpdieffe.github.io/zelda_tab/lf2/?role=michelle) can open their own links and enter Dad’s two-letter code. Everyone can also use the [player selection page](https://jpdieffe.github.io/zelda_tab/lf2/). Each child receives a live view of just the game. Sound is optional. Keep the host tab open. The room codes are separate from Turtles.
 
-Dad uses the arrow keys to move, Space to attack or confirm, J to jump or go back, K to defend and F1 to pause during a match. For co-op, press Space on **Stage Mode**. Each player presses Attack to join, picks a fighter with left and right, then presses Attack to confirm. Once everyone is ready, choose zero computer teammates and **Fight!**.
+Dad uses the arrow keys to move, A to attack or confirm, S to jump or go back, D to defend and F1 to pause during a match. For co-op, press A on **Stage Mode**. Each player presses Attack to join, picks a fighter with left and right, then presses Attack to confirm. Once everyone is ready, choose zero computer teammates and **Fight!**.
 
 The unmodified [OpenLF2 Web 1.2.1 player](https://github.com/OpenLF2/OpenLF2/releases/tag/v1.2.1) and its notices live in `dist/lf2/player/`. See the [player source and build instructions](https://github.com/OpenLF2/OpenLF2/tree/v1.2.1) and [third-party notices](dist/lf2/player/licenses/THIRD-PARTY-NOTICES.md). The family mod in `dist/lf2/family/` sets the three seats, selects co-op by default, replaces sharp-hit blood with normal flashes and suppresses the low-health face mark. The mod leaves damage and health bars intact.
 

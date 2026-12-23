@@ -8,7 +8,7 @@ return function(flow)
         config.names = {"Dad", "JJ", "Michelle", "4"}
         -- Up, down, left, right, attack, jump, defend (Windows virtual keys).
         local keys = {
-            {38, 40, 37, 39, 32, 74, 75},
+            {38, 40, 37, 39, 65, 83, 68}, -- Dad: arrows, A, S, D
             {84, 71, 70, 72, 89, 85, 73},
             {56, 53, 52, 54, 55, 57, 48},
             {0, 0, 0, 0, 0, 0, 0}
